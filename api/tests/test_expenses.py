@@ -158,6 +158,33 @@ def test_fractional_cent_amount_is_rejected():
     assert listed.json() == []
 
 
+@pytest.mark.parametrize("amount_cents", [2**53, 2**63])
+def test_amount_beyond_exact_browser_range_is_rejected_without_saving(amount_cents):
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "Ticket", "amount_cents": amount_cents, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert "Betrag" in str(response.json())
+    assert listed.json() == []
+
+
+def test_largest_exact_browser_amount_round_trips_unchanged():
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/expenses",
+            json={"name": "Grenzwert", "amount_cents": 2**53 - 1, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert created.status_code == 201
+    assert created.json()["amount_cents"] == 2**53 - 1
+    assert listed.json()[0]["amount_cents"] == 2**53 - 1
+
+
 def test_deleted_expense_is_gone_for_a_new_client():
     with TestClient(app) as client:
         created = client.post(

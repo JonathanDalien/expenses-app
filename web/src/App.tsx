@@ -13,8 +13,15 @@ type ListState =
   | { status: "error" }
   | { status: "ready"; expenses: Expense[] };
 
+async function fetchExpenses(): Promise<Expense[]> {
+  const response = await fetch("/api/expenses");
+  if (!response.ok) throw new Error("Abruf fehlgeschlagen");
+  return response.json() as Promise<Expense[]>;
+}
+
 export function App() {
   const [list, setList] = useState<ListState>({ status: "loading" });
+  const [listWarning, setListWarning] = useState("");
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState("");
@@ -55,8 +62,12 @@ export function App() {
       return;
     }
     const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0") || "0");
-    if (cents <= 0n || cents > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (cents <= 0n) {
       setSaveError("Bitte einen positiven Betrag in Euro und Cent eingeben.");
+      return;
+    }
+    if (cents > BigInt(Number.MAX_SAFE_INTEGER)) {
+      setSaveError("Betrag ist zu groß.");
       return;
     }
     if (!paidOn) {
@@ -80,15 +91,18 @@ export function App() {
         throw new Error("Speichern fehlgeschlagen");
       }
       const created = await response.json() as Expense;
-      setList((current) => current.status === "ready"
-        ? { status: "ready", expenses: [created, ...current.expenses].sort((a, b) =>
-            b.paid_on.localeCompare(a.paid_on) ||
-            (b.created_at ?? "").localeCompare(a.created_at ?? "") ||
-            b.id - a.id) }
-        : current);
       setName("");
       setAmount("");
       setPaidOn("");
+      try {
+        setList({ status: "ready", expenses: await fetchExpenses() });
+        setListWarning("");
+      } catch {
+        setList((current) => current.status === "ready"
+          ? { status: "ready", expenses: [created, ...current.expenses] }
+          : { status: "ready", expenses: [created] });
+        setListWarning("Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.");
+      }
     } catch {
       setSaveError(failureMessage);
     } finally {
@@ -98,11 +112,7 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/expenses")
-      .then((response) => {
-        if (!response.ok) throw new Error("Abruf fehlgeschlagen");
-        return response.json() as Promise<Expense[]>;
-      })
+    fetchExpenses()
       .then((expenses) => {
         if (active) setList({ status: "ready", expenses });
       })
@@ -122,6 +132,7 @@ export function App() {
         <button type="submit" disabled={saving}>{saving ? "Wird gespeichert …" : "Ausgabe anlegen"}</button>
       </form>
       {saveError && <p role="alert">{saveError}</p>}
+      {listWarning && <p role="alert">{listWarning}</p>}
       {list.status === "loading" && <p role="status">Ausgaben werden geladen …</p>}
       {list.status === "error" && <p role="alert">Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.</p>}
       {list.status === "ready" && list.expenses.length === 0 && (
