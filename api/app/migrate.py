@@ -1,8 +1,8 @@
-import os
 from pathlib import Path
 
 import psycopg
 
+from app.core.config import get_settings
 
 MIGRATIONS = Path(__file__).with_name("migrations")
 
@@ -24,4 +24,4 @@ def migrate(database_url: str) -> None:
 
 
 if __name__ == "__main__":
-    migrate(os.environ["DATABASE_URL"])
+    migrate(get_settings().require_database_url())
