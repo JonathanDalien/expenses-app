@@ -156,3 +156,26 @@ def test_fractional_cent_amount_is_rejected():
     assert response.status_code == 422
     assert "Betrag" in str(response.json())
     assert listed.json() == []
+
+
+def test_deleted_expense_is_gone_for_a_new_client():
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/expenses",
+            json={"name": "Bahnticket", "amount_cents": 1234, "paid_on": "2020-12-01"},
+        ).json()
+        response = client.delete(f"/api/expenses/{created['id']}")
+
+    with TestClient(app) as fresh_client:
+        listed = fresh_client.get("/api/expenses")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert listed.json() == []
+
+
+def test_deleting_unknown_expense_returns_not_found():
+    with TestClient(app) as client:
+        response = client.delete("/api/expenses/12345")
+
+    assert response.status_code == 404
