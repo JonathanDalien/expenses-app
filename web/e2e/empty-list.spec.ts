@@ -1,0 +1,83 @@
+import { expect, test } from "@playwright/test";
+import { restartDatabaseAndApi } from "./stack";
+
+test("zeigt die leere Ausgabenliste im laufenden lokalen Stack", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  await expect(page.getByRole("heading", { name: "Ausgaben" })).toBeVisible();
+  await expect(page.getByText("Noch keine Ausgaben")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neustart", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByLabel("Bezeichnung").fill("  Bahnticket  ");
+  await page.getByLabel("Betrag (€)").fill("12,34");
+  await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+
+  const row = page.getByRole("list", { name: "Ausgabenliste" }).getByRole("listitem").filter({ hasText: "Bahnticket" });
+  await expect(row).toContainText(/12,34\s*€/);
+  await expect(row).toContainText("2020-12-01");
+
+  await page.getByLabel("Bezeichnung").fill("Kaffee");
+  await page.getByLabel("Betrag (€)").fill("1,00");
+  await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Kaffee" })).toBeVisible();
+
+  await page.getByLabel("Bezeichnung").fill("Brot");
+  await page.getByLabel("Betrag (€)").fill("2,00");
+  await page.getByLabel("Zahlungsdatum").fill("2020-12-02");
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Brot" })).toBeVisible();
+  const names = page.getByRole("list", { name: "Ausgabenliste" }).locator("li span:first-child");
+  await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
+
+  await page.getByLabel("Bezeichnung").fill("Zukunft");
+  await page.getByLabel("Betrag (€)").fill("1,00");
+  await page.getByLabel("Zahlungsdatum").fill("2999-01-01");
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+  await expect(page.getByRole("alert")).toContainText("Zahlungsdatum darf nicht in der Zukunft liegen");
+  await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
+
+  await page.reload();
+  await expect(row).toContainText(/12,34\s*€/);
+  await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
+
+  await restartDatabaseAndApi(page);
+
+  await page.reload();
+  await expect(row).toContainText(/12,34\s*€/);
+  await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
+});
+
+test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung dauerhaft", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByLabel("Bezeichnung").fill("Löschtest Beleg");
+  await page.getByLabel("Betrag (€)").fill("12,34");
+  await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+
+  const row = page.getByRole("list", { name: "Ausgabenliste" }).getByRole("listitem").filter({ hasText: "Löschtest Beleg" });
+  await expect(row).toContainText(/12,34\s*€/);
+  await row.getByRole("button", { name: "Löschtest Beleg löschen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Löschtest Beleg");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(row).toBeVisible();
+
+  await page.reload();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Löschtest Beleg löschen" }).click();
+  await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(row).toHaveCount(0);
+
+  await page.reload();
+  await expect(row).toHaveCount(0);
+  await restartDatabaseAndApi(page);
+  await page.reload();
+  await expect(row).toHaveCount(0);
+});

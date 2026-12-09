@@ -1,0 +1,208 @@
+import os
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.migrate import migrate
+
+
+@pytest.fixture(autouse=True)
+def empty_test_database():
+    database_url = os.environ["TEST_DATABASE_URL"]
+    migrate(database_url)
+    with psycopg.connect(database_url) as connection:
+        connection.execute("TRUNCATE expenses RESTART IDENTITY")
+    yield
+
+
+def test_empty_expense_list_comes_from_postgresql():
+    with TestClient(app) as client:
+        response = client.get("/api/expenses")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_expense_list_reads_existing_postgresql_rows():
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as connection:
+        connection.execute(
+            """INSERT INTO expenses (name, amount_cents, paid_on)
+               VALUES (%s, %s, %s)""",
+            ("Bahnticket", 1234, "2026-12-01"),
+        )
+
+    with TestClient(app) as client:
+        response = client.get("/api/expenses")
+
+    assert response.status_code == 200
+    assert response.json()[0]["name"] == "Bahnticket"
+    assert response.json()[0]["amount_cents"] == 1234
+    assert response.json()[0]["paid_on"] == "2026-12-01"
+
+
+def test_paid_expense_can_be_created_and_retrieved_from_postgresql():
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/expenses",
+            json={"name": "  Bahnticket  ", "amount_cents": 1234, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert created.status_code == 201
+    assert created.json()["name"] == "Bahnticket"
+    assert created.json()["amount_cents"] == 1234
+    assert created.json()["paid_on"] == "2020-12-01"
+    assert isinstance(created.json()["id"], int)
+    assert listed.json() == [created.json()]
+
+
+def test_blank_expense_name_is_rejected_without_saving():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "  ", "amount_cents": 1234, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert "Bezeichnung" in str(response.json())
+    assert listed.json() == []
+
+
+@pytest.mark.parametrize("amount_cents", [0, -1])
+def test_nonpositive_amount_is_rejected_without_saving(amount_cents):
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "Ticket", "amount_cents": amount_cents, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert "Betrag" in str(response.json())
+    assert listed.json() == []
+
+
+def test_future_payment_date_is_rejected_without_saving():
+    tomorrow = (datetime.now(ZoneInfo("Europe/Berlin")) + timedelta(days=1)).date()
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "Ticket", "amount_cents": 1234, "paid_on": tomorrow.isoformat()},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert "Zahlungsdatum" in str(response.json())
+    assert listed.json() == []
+
+
+def test_configured_timezone_defines_today(monkeypatch):
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 1, 1, 11, 30, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setenv("APP_TIMEZONE", "Pacific/Kiritimati")
+    monkeypatch.setattr("app.main.datetime", FrozenDatetime)
+
+    with TestClient(app) as client:
+        today = client.post(
+            "/api/expenses",
+            json={"name": "Heute", "amount_cents": 1, "paid_on": "2026-01-02"},
+        )
+        future = client.post(
+            "/api/expenses",
+            json={"name": "Morgen", "amount_cents": 1, "paid_on": "2026-01-03"},
+        )
+
+    assert today.status_code == 201
+    assert future.status_code == 422
+
+
+def test_expenses_are_stable_in_payment_date_order_across_clients():
+    with TestClient(app) as client:
+        for name, paid_on in [
+            ("Alt", "2020-01-01"),
+            ("Erste", "2020-01-03"),
+            ("Zweite", "2020-01-03"),
+            ("Mitte", "2020-01-02"),
+        ]:
+            assert client.post(
+                "/api/expenses",
+                json={"name": name, "amount_cents": 100, "paid_on": paid_on},
+            ).status_code == 201
+
+    with TestClient(app) as fresh_client:
+        first = fresh_client.get("/api/expenses").json()
+        second = fresh_client.get("/api/expenses").json()
+
+    assert [expense["name"] for expense in first] == ["Zweite", "Erste", "Mitte", "Alt"]
+    assert second == first
+
+
+def test_fractional_cent_amount_is_rejected():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "Ticket", "amount_cents": 12.34, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert "Betrag" in str(response.json())
+    assert listed.json() == []
+
+
+@pytest.mark.parametrize("amount_cents", [2**53, 2**63])
+def test_amount_beyond_exact_browser_range_is_rejected_without_saving(amount_cents):
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "Ticket", "amount_cents": amount_cents, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert "Betrag" in str(response.json())
+    assert listed.json() == []
+
+
+def test_largest_exact_browser_amount_round_trips_unchanged():
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/expenses",
+            json={"name": "Grenzwert", "amount_cents": 2**53 - 1, "paid_on": "2020-12-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert created.status_code == 201
+    assert created.json()["amount_cents"] == 2**53 - 1
+    assert listed.json()[0]["amount_cents"] == 2**53 - 1
+
+
+def test_deleted_expense_is_gone_for_a_new_client():
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/expenses",
+            json={"name": "Bahnticket", "amount_cents": 1234, "paid_on": "2020-12-01"},
+        ).json()
+        response = client.delete(f"/api/expenses/{created['id']}")
+
+    with TestClient(app) as fresh_client:
+        listed = fresh_client.get("/api/expenses")
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert listed.json() == []
+
+
+def test_deleting_unknown_expense_returns_not_found():
+    with TestClient(app) as client:
+        response = client.delete("/api/expenses/12345")
+
+    assert response.status_code == 404
