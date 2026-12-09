@@ -75,9 +75,14 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
   await expect(row).toHaveCount(0);
 
+  const readyList = page
+    .getByRole("list", { name: "Ausgabenliste" })
+    .or(page.getByText("Noch keine Ausgaben"));
   await page.reload();
+  await expect(readyList).toBeVisible();
   await expect(row).toHaveCount(0);
   await restartDatabaseAndApi(page);
   await page.reload();
+  await expect(readyList).toBeVisible();
   await expect(row).toHaveCount(0);
 });

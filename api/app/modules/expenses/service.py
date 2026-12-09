@@ -8,6 +8,10 @@ from .models import Expense
 from .repository import ExpenseRepository
 
 
+class ExpenseNotFoundError(Exception):
+    pass
+
+
 def validate_name(value: str) -> str:
     name = value.strip()
     if not name:
@@ -37,6 +41,11 @@ def validate_payment_date(value: date) -> date:
 
 
 class ExpenseService:
+    def delete(self, expense_id: int) -> None:
+        with connect() as connection:
+            if not ExpenseRepository(connection).delete(expense_id):
+                raise ExpenseNotFoundError(expense_id)
+
     def list(self) -> list[Expense]:
         with connect() as connection:
             return ExpenseRepository(connection).list()

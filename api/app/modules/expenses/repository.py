@@ -10,6 +10,12 @@ class ExpenseRepository:
     def __init__(self, connection: Connection[TupleRow]) -> None:
         self.connection = connection
 
+    def delete(self, expense_id: int) -> bool:
+        deleted = self.connection.execute(
+            "DELETE FROM expenses WHERE id = %s RETURNING id", (expense_id,)
+        ).fetchone()
+        return deleted is not None
+
     def list(self) -> list[Expense]:
         with self.connection.cursor(row_factory=class_row(Expense)) as cursor:
             cursor.execute(
