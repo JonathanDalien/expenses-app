@@ -29,6 +29,26 @@ test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
   expect(screen.queryByText("Noch keine Ausgaben")).not.toBeInTheDocument();
 });
 
+test("zeigt eine erfolgreich angelegte Ausgabe nach einem anfänglichen Ladefehler", async () => {
+  const created = { id: 1, name: "Ticket", amount_cents: 1234, paid_on: "2020-12-01" };
+  const fetchMock = vi.fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce({ ok: true, json: async () => created })
+    .mockResolvedValueOnce({ ok: true, json: async () => [created] });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  await screen.findByText(/Ausgaben konnten nicht geladen werden/);
+  fireEvent.change(screen.getByLabelText("Bezeichnung"), { target: { value: "Ticket" } });
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), { target: { value: "12,34" } });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), { target: { value: "2020-12-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
+
+  expect(await screen.findByText("Ticket")).toBeVisible();
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+  expect(screen.queryByText(/Ausgaben konnten nicht geladen werden/)).not.toBeInTheDocument();
+});
+
 
 test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   const fetchMock = vi.fn()
@@ -36,7 +56,10 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
     .mockResolvedValueOnce({
       ok: true,
       json: async () => ({ id: 1, name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" }),
-    });
+    })
+    .mockResolvedValueOnce({ ok: true, json: async () => [
+      { id: 1, name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" },
+    ] });
   vi.stubGlobal("fetch", fetchMock);
 
   render(<App />);
@@ -48,7 +71,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
   expect(screen.getByText(/12,34\s*€/)).toBeVisible();
-  expect(fetchMock).toHaveBeenLastCalledWith("/api/expenses", {
+  expect(fetchMock).toHaveBeenCalledWith("/api/expenses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" }),
@@ -83,6 +106,7 @@ test.each([
   ["Ticket", "0", "positiven Betrag"],
   ["Ticket", "-1", "positiven Betrag"],
   ["Ticket", "12,345", "positiven Betrag"],
+  ["Ticket", "90071992547409,92", "Betrag ist zu groß"],
 ])("weist ungültige Formulareingaben zurück: %s / %s", async (name, amount, message) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
   vi.stubGlobal("fetch", fetchMock);
@@ -124,7 +148,11 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
     ] })
     .mockResolvedValueOnce({ ok: true, json: async () => (
       { id: 2, name: "Alt", amount_cents: 100, paid_on: "2020-12-01", created_at: "2020-12-03T11:00:00Z" }
-    ) });
+    ) })
+    .mockResolvedValueOnce({ ok: true, json: async () => [
+      { id: 1, name: "Neu", amount_cents: 100, paid_on: "2020-12-03", created_at: "2020-12-03T10:00:00Z" },
+      { id: 2, name: "Alt", amount_cents: 100, paid_on: "2020-12-01", created_at: "2020-12-03T11:00:00Z" },
+    ] });
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
   await screen.findByText("Neu");

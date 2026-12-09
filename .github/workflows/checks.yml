@@ -66,14 +66,4 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Start full stack
-        working-directory: .
-        run: docker compose up --build -d
-      - name: Wait for proxied API
-        working-directory: .
-        run: curl --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors -fsS http://127.0.0.1:5173/api/expenses
       - run: npm run test:e2e
-      - name: Stop test stack
-        if: always()
-        working-directory: .
-        run: docker compose down -v

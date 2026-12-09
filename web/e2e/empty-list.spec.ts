@@ -1,8 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-
-const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
+import { restartDatabaseAndApi } from "./stack";
 
 test("zeigt die leere Ausgabenliste im laufenden lokalen Stack", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -49,12 +46,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await expect(row).toContainText(/12,34\s*€/);
   await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
 
-  execFileSync("docker", ["compose", "restart", "db"], { cwd: repositoryRoot });
-  execFileSync("docker", ["compose", "restart", "api"], { cwd: repositoryRoot });
-  await expect.poll(async () => {
-    try { return (await page.request.get("/api/expenses")).ok(); }
-    catch { return false; }
-  }, { timeout: 30_000 }).toBe(true);
+  await restartDatabaseAndApi(page);
 
   await page.reload();
   await expect(row).toContainText(/12,34\s*€/);
@@ -85,12 +77,7 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
 
   await page.reload();
   await expect(row).toHaveCount(0);
-  execFileSync("docker", ["compose", "restart", "db"], { cwd: repositoryRoot });
-  execFileSync("docker", ["compose", "restart", "api"], { cwd: repositoryRoot });
-  await expect.poll(async () => {
-    try { return (await page.request.get("/api/expenses")).ok(); }
-    catch { return false; }
-  }, { timeout: 30_000 }).toBe(true);
+  await restartDatabaseAndApi(page);
   await page.reload();
   await expect(row).toHaveCount(0);
 });

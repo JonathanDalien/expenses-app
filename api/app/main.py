@@ -35,6 +35,8 @@ class NewExpense(BaseModel):
     def positive_amount(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("Betrag muss größer als null sein.")
+        if value > 9_007_199_254_740_991:
+            raise ValueError("Betrag ist zu groß.")
         return value
 
     @field_validator("paid_on")
