@@ -18,7 +18,9 @@ export function DeleteExpenseDialog({ expense, onClose, onDelete }: Props) {
       await onDelete(expense.id);
       onClose();
     } catch {
-      setError("Ausgabe konnte nicht gelöscht werden. Bitte versuche es erneut.");
+      setError(
+        "Ausgabe konnte nicht gelöscht werden. Bitte versuche es erneut.",
+      );
     } finally {
       setDeleting(false);
     }
@@ -26,7 +28,12 @@ export function DeleteExpenseDialog({ expense, onClose, onDelete }: Props) {
 
   return (
     <div className="dialog-backdrop">
-      <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+      <div
+        className="delete-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-title"
+      >
         <h2 id="delete-title">Ausgabe „{expense.name}“ löschen?</h2>
         <p>Diese Ausgabe wird dauerhaft gelöscht.</p>
         {error && <p role="alert">{error}</p>}

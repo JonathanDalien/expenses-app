@@ -7,7 +7,11 @@ type Props = {
   onSave: (expense: NewExpense, onSaved: () => void) => Promise<void>;
 };
 
-function validateForm(name: string, amount: string, paidOn: string): NewExpense {
+function validateForm(
+  name: string,
+  amount: string,
+  paidOn: string,
+): NewExpense {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error("Bitte eine Bezeichnung eingeben.");
   const amountCents = parseAmount(amount);
@@ -53,15 +57,27 @@ export function ExpenseForm({ saving, onSave }: Props) {
     <>
       <form onSubmit={submit} noValidate>
         <label>
-          Bezeichnung <input value={name} onChange={(event) => setName(event.target.value)} />
+          Bezeichnung{" "}
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
         </label>
         <label>
           Betrag (€){" "}
-          <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+          <input
+            inputMode="decimal"
+            value={amount}
+            onChange={(event) => setAmount(event.target.value)}
+          />
         </label>
         <label>
           Zahlungsdatum{" "}
-          <input type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} />
+          <input
+            type="date"
+            value={paidOn}
+            onChange={(event) => setPaidOn(event.target.value)}
+          />
         </label>
         <button type="submit" disabled={saving}>
           {saving ? "Wird gespeichert …" : "Ausgabe anlegen"}

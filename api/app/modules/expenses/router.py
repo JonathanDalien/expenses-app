@@ -15,7 +15,9 @@ def delete_expense(expense_id: int, service: Service) -> Response:
     try:
         service.delete(expense_id)
     except ExpenseNotFoundError as error:
-        raise HTTPException(status_code=404, detail="Ausgabe nicht gefunden.") from error
+        raise HTTPException(
+            status_code=404, detail="Ausgabe nicht gefunden."
+        ) from error
     return Response(status_code=204)
 
 

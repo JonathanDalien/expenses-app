@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { createExpense, deleteExpense, fetchExpenses, type Expense, type NewExpense } from "./api";
+import {
+  createExpense,
+  deleteExpense,
+  fetchExpenses,
+  type Expense,
+  type NewExpense,
+} from "./api";
 
 export type ExpenseListState =
   | { status: "loading" }
@@ -18,7 +24,9 @@ export function useExpenses() {
       .then((expenses) => {
         if (active) {
           setList((current) =>
-            current.status === "loading" ? { status: "ready", expenses } : current,
+            current.status === "loading"
+              ? { status: "ready", expenses }
+              : current,
           );
         }
       })
@@ -29,10 +37,15 @@ export function useExpenses() {
           );
         }
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, []);
 
-  async function saveExpense(input: NewExpense, onSaved: () => void): Promise<void> {
+  async function saveExpense(
+    input: NewExpense,
+    onSaved: () => void,
+  ): Promise<void> {
     setSaving(true);
     try {
       const created = await createExpense(input);
@@ -49,7 +62,10 @@ export function useExpenses() {
       } catch {
         setList((current) => ({
           status: "ready",
-          expenses: current.status === "ready" ? [created, ...current.expenses] : [created],
+          expenses:
+            current.status === "ready"
+              ? [created, ...current.expenses]
+              : [created],
         }));
         setListWarning(
           "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
@@ -67,7 +83,10 @@ export function useExpenses() {
     deletionsDuringRefresh.current?.add(id);
     setList((current) =>
       current.status === "ready"
-        ? { status: "ready", expenses: current.expenses.filter((expense) => expense.id !== id) }
+        ? {
+            status: "ready",
+            expenses: current.expenses.filter((expense) => expense.id !== id),
+          }
         : current,
     );
   }

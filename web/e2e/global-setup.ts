@@ -7,10 +7,18 @@ export default async function globalSetup() {
     compose(["up", "--build", "-d", "--wait"]);
     const context = await request.newContext({ baseURL });
     try {
-      await expect.poll(async () => {
-        try { return (await context.get("/api/expenses")).ok(); }
-        catch { return false; }
-      }, { timeout: 60_000 }).toBe(true);
+      await expect
+        .poll(
+          async () => {
+            try {
+              return (await context.get("/api/expenses")).ok();
+            } catch {
+              return false;
+            }
+          },
+          { timeout: 60_000 },
+        )
+        .toBe(true);
     } finally {
       await context.dispose();
     }
