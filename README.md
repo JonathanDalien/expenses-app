@@ -18,28 +18,66 @@ Zum dauerhaften Entfernen eine Ausgabe in der Liste über „Löschen“ auswäh
 
 Mit `docker compose down` werden die Container gestoppt und die gespeicherten Daten behalten. `docker compose down -v` löscht auch das lokale Datenbank-Volume.
 
-## Tests
+## Qualitätsprüfungen
 
-Für den API-Test zuerst PostgreSQL starten; er verwendet die separate Datenbank `expenses_test`:
+CI führt dieselben Prüfungen bei Pull Requests und Änderungen an `main` aus. Die Modulgrenzen stehen in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### API-Format, Lint, Typen und Architektur
+
+Mit Python 3.12 aus dem Repository starten. Die statischen Prüfungen und Import-Prüfbeispiele benötigen keine Datenbank.
 
 ```sh
-docker compose up -d --wait db
-docker compose run --build --rm --no-deps \
+cd api
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-quality.txt
+python -m ruff format --check app tests quality
+python -m ruff check app tests quality
+python -m mypy
+python quality/check_architecture.py
+python -m pytest -q quality
+```
+
+`python -m ruff format app tests quality` formatiert die API-Dateien.
+
+### HTTP-Tests mit PostgreSQL
+
+Im Repository ausführen. Die HTTP-Tests migrieren und leeren die separate Datenbank `expenses_test` in einem eigenen Compose-Projekt.
+
+```sh
+docker compose -p expenses-http-check up -d --wait db
+docker compose -p expenses-http-check run --build --rm --no-deps \
   -e DATABASE_URL=postgresql://expenses:expenses@db:5432/expenses_test \
   -e TEST_DATABASE_URL=postgresql://expenses:expenses@db:5432/expenses_test \
   api python -m pytest -q
+docker compose -p expenses-http-check down -v
 ```
 
-Frontend- und TypeScript-Prüfung:
+### Backend-Start
+
+`./scripts/check-api-start.sh` startet im Repository die API mit PostgreSQL und Migrationen. Der Aufruf prüft `GET /api/expenses` auf HTTP 200 mit leerer Liste und räumt sein Compose-Projekt samt Test-Volume auf. Der Prüfport ist standardmäßig 28000 und lässt sich mit `API_PORT` ändern.
+
+### Web-Format, Lint, Typen, Architektur, Tests und Build
+
+Mit Node.js 22 ab Version 22.13 aus dem Repository starten.
 
 ```sh
 cd web
 npm ci
-npm test
+npm run format:check
+npm run lint
 npm run typecheck
+npm run architecture
+npm run test:architecture
+npm test
+npm run build
 ```
 
-Der Browsertest startet einen eigenen Compose-Stack mit leerer Testdatenbank auf Port 15173. Sein Test-Volume wird vor und nach jedem Lauf entfernt; das Volume der normalen lokalen Anwendung bleibt erhalten. Er prüft Anlage, Abbruch und bestätigte Löschung auch nach Neuladen und Neustart von Datenbank und API:
+`npm run format` formatiert die Web-Dateien. Der Produktionsbuild landet unter `web/dist`.
+
+### Browsertests
+
+Playwright startet einen eigenen Compose-Stack auf den Ports 15173 (Web) und 18000 (API). Beide Ports müssen frei sein. Das Test-Volume wird vor und nach jedem Lauf entfernt. Die Tests prüfen leere Liste, persistente Anlage, Abbruch und bestätigte Löschung, einschließlich eines Neustarts von PostgreSQL und API.
 
 ```sh
 cd web
@@ -48,4 +86,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-GitHub Actions führt Pytest, Vitest, TypeScript und Playwright bei Pull Requests und Änderungen an `main` aus. Agenten werden weiterhin nur manuell beauftragt.
+Auf Linux installiert `npx playwright install --with-deps chromium` auch die Systemabhängigkeiten, wie in CI.

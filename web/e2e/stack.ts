@@ -19,8 +19,16 @@ export function compose(args: string[]) {
 export async function restartDatabaseAndApi(page: Page) {
   compose(["restart", "db"]);
   compose(["restart", "api"]);
-  await expect.poll(async () => {
-    try { return (await page.request.get("/api/expenses")).ok(); }
-    catch { return false; }
-  }, { timeout: 30_000 }).toBe(true);
+  await expect
+    .poll(
+      async () => {
+        try {
+          return (await page.request.get("/api/expenses")).ok();
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
