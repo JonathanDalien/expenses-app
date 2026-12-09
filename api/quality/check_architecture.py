@@ -1,14 +1,17 @@
 """Check static imports in the API's app package."""
 
+import ast
 import sys
+from functools import cache
 from graphlib import CycleError, TopologicalSorter
+from importlib.util import resolve_name
 from pathlib import Path
 
 import grimp
 
 FEATURE_PREFIX = "app.modules."
 FEATURE_LAYERS = {
-    "public": {"router", "service", "models"},
+    "": {"router", "service", "models"},
     "router": {"schemas", "service", "models"},
     "schemas": {"service", "models"},
     "service": {"repository", "models"},
@@ -26,7 +29,7 @@ FRAMEWORK_LAYERS = {
 def module_position(module: str) -> tuple[str | None, str]:
     if module.startswith(FEATURE_PREFIX):
         feature, _, remainder = module.removeprefix(FEATURE_PREFIX).partition(".")
-        return FEATURE_PREFIX + feature, remainder.partition(".")[0] or "public"
+        return FEATURE_PREFIX + feature, remainder.partition(".")[0]
     return None, module.removeprefix("app.").partition(".")[0]
 
 
@@ -39,7 +42,7 @@ def check_import(source: str, target: str) -> str | None:
         return None
 
     if target_feature and source_feature != target_feature:
-        if target_layer != "public":
+        if target != target_feature:
             return "private module"
         if source_layer in {"main", "service"}:
             return None
@@ -56,6 +59,53 @@ def check_import(source: str, target: str) -> str | None:
     ):
         return None
     return "layer"
+
+
+@cache
+def module_syntax(module: str) -> tuple[ast.Module, str]:
+    path = Path(*module.split("."))
+    initializer = path / "__init__.py"
+    if initializer.is_file():
+        return ast.parse(initializer.read_bytes(), filename=str(initializer)), module
+    path = path.with_suffix(".py")
+    return ast.parse(path.read_bytes(), filename=str(path)), module.rpartition(".")[0]
+
+
+@cache
+def public_exports(module: str) -> set[str]:
+    syntax, _ = module_syntax(module)
+    for node in syntax.body:
+        match node:
+            case ast.Assign(
+                targets=[ast.Name(id="__all__")],
+                value=ast.List(elts=names) | ast.Tuple(elts=names),
+            ):
+                return {
+                    name.value
+                    for name in names
+                    if isinstance(name, ast.Constant) and isinstance(name.value, str)
+                }
+    return set()
+
+
+def invalid_public_imports(source: str, target: str) -> set[str]:
+    syntax, package = module_syntax(source)
+    exports = public_exports(target)
+    invalid: set[str] = set()
+    for node in ast.walk(syntax):
+        if isinstance(node, ast.Import):
+            invalid.update(alias.name for alias in node.names if alias.name == target)
+        elif isinstance(node, ast.ImportFrom):
+            imported_module = resolve_name(
+                "." * node.level + (node.module or ""), package
+            )
+            for alias in node.names:
+                name = f"{imported_module}.{alias.name}"
+                if name == target or (
+                    imported_module == target and alias.name not in exports
+                ):
+                    invalid.add(name)
+    return invalid
 
 
 def find_cycle(dependencies: dict[str, set[str]]) -> str | None:
@@ -86,12 +136,17 @@ def main() -> int:
     for source in sorted(imports):
         source_feature, _ = module_position(source)
         for target in sorted(graph.find_modules_directly_imported_by(source)):
+            target_feature, _ = module_position(target)
             if rule := check_import(source, target):
                 violations.append(f"{rule}: {source} -> {target}")
+            elif target == target_feature and source_feature != target_feature:
+                violations.extend(
+                    f"public export: {source} -> {name}"
+                    for name in sorted(invalid_public_imports(source, target))
+                )
 
             if target in imports:
                 imports[source].add(target)
-            target_feature, _ = module_position(target)
             if source_feature and target_feature and source_feature != target_feature:
                 feature_imports.setdefault(source_feature, set()).add(target_feature)
 
