@@ -57,3 +57,23 @@ li {
   padding: 0.8rem 0;
   border-bottom: 1px solid #dce5df;
 }
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 45%);
+}
+
+.delete-dialog {
+  width: min(100%, 28rem);
+  padding: 1.5rem;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 20%);
+}
+
+.delete-dialog h2 { margin-top: 0; }
+.delete-dialog button + button { margin-left: 0.75rem; background: #a62828; }

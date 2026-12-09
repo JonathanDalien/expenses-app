@@ -3,7 +3,7 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import psycopg
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, StrictInt, field_validator
 from psycopg.rows import dict_row
 
@@ -66,3 +66,14 @@ def list_expenses():
                ORDER BY paid_on DESC, created_at DESC, id DESC"""
         ).fetchall()
     return rows
+
+
+@app.delete("/api/expenses/{expense_id}", status_code=204)
+def delete_expense(expense_id: int):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+        deleted = connection.execute(
+            "DELETE FROM expenses WHERE id = %s RETURNING id", (expense_id,)
+        ).fetchone()
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Ausgabe nicht gefunden.")
+    return Response(status_code=204)

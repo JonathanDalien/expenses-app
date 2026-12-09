@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
@@ -137,4 +137,61 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
   await screen.findByText("Alt");
   expect(Array.from(screen.getByRole("list", { name: "Ausgabenliste" }).children).map((row) => row.querySelector("span")?.textContent))
     .toEqual(["Neu", "Alt"]);
+});
+
+
+test("zeigt die betroffene Ausgabe und erhält sie beim Abbrechen", async () => {
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [
+    { id: 1, name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" },
+  ] });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Abbrechen" }));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByText("Bahnticket")).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+
+test("löscht nach Bestätigung nur die gewählte Ausgabe", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => [
+      { id: 1, name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" },
+      { id: 2, name: "Kaffee", amount_cents: 100, paid_on: "2020-12-02" },
+    ] })
+    .mockResolvedValueOnce({ ok: true, status: 204 });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+
+  await waitFor(() => expect(screen.queryByText("Bahnticket")).not.toBeInTheDocument());
+  expect(screen.getByText("Kaffee")).toBeVisible();
+  expect(fetchMock).toHaveBeenLastCalledWith("/api/expenses/1", { method: "DELETE" });
+});
+
+
+test("meldet einen fehlgeschlagenen Löschversuch und erhält die Ausgabe", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => [
+      { id: 1, name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" },
+    ] })
+    .mockResolvedValueOnce({ ok: false, status: 500 });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Ausgabe konnte nicht gelöscht werden");
+  expect(screen.getByRole("dialog")).toHaveTextContent("Bahnticket");
+  expect(screen.getByText("Bahnticket")).toBeVisible();
 });

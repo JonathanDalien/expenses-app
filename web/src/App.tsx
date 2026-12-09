@@ -20,6 +20,27 @@ export function App() {
   const [paidOn, setPaidOn] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  async function deleteExpense() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const response = await fetch(`/api/expenses/${deleteTarget.id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Löschen fehlgeschlagen");
+      setList((current) => current.status === "ready"
+        ? { status: "ready", expenses: current.expenses.filter((expense) => expense.id !== deleteTarget.id) }
+        : current);
+      setDeleteTarget(null);
+    } catch {
+      setDeleteError("Ausgabe konnte nicht gelöscht werden. Bitte versuche es erneut.");
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   async function saveExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,9 +134,24 @@ export function App() {
               <span>{expense.name}</span>
               <span>{(BigInt(expense.amount_cents) / 100n).toLocaleString("de-DE")},{(BigInt(expense.amount_cents) % 100n).toString().padStart(2, "0")} €</span>
               <time dateTime={expense.paid_on}>{expense.paid_on}</time>
+              <button type="button" aria-label={`${expense.name} löschen`} onClick={() => {
+                setDeleteError("");
+                setDeleteTarget(expense);
+              }}>Löschen</button>
             </li>
           ))}
         </ul>
+      )}
+      {deleteTarget && (
+        <div className="dialog-backdrop">
+          <div className="delete-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+            <h2 id="delete-title">Ausgabe „{deleteTarget.name}“ löschen?</h2>
+            <p>Diese Ausgabe wird dauerhaft gelöscht.</p>
+            {deleteError && <p role="alert">{deleteError}</p>}
+            <button type="button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Abbrechen</button>
+            <button type="button" disabled={deleting} onClick={deleteExpense}>{deleting ? "Wird gelöscht …" : "Endgültig löschen"}</button>
+          </div>
+        </div>
       )}
     </main>
   );

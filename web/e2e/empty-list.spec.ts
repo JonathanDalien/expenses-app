@@ -60,3 +60,37 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await expect(row).toContainText(/12,34\s*€/);
   await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
 });
+
+test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung dauerhaft", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await page.getByLabel("Bezeichnung").fill("Löschtest Beleg");
+  await page.getByLabel("Betrag (€)").fill("12,34");
+  await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+
+  const row = page.getByRole("list", { name: "Ausgabenliste" }).getByRole("listitem").filter({ hasText: "Löschtest Beleg" });
+  await expect(row).toContainText(/12,34\s*€/);
+  await row.getByRole("button", { name: "Löschtest Beleg löschen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Löschtest Beleg");
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(row).toBeVisible();
+
+  await page.reload();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Löschtest Beleg löschen" }).click();
+  await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(row).toHaveCount(0);
+
+  await page.reload();
+  await expect(row).toHaveCount(0);
+  execFileSync("docker", ["compose", "restart", "db"], { cwd: repositoryRoot });
+  execFileSync("docker", ["compose", "restart", "api"], { cwd: repositoryRoot });
+  await expect.poll(async () => {
+    try { return (await page.request.get("/api/expenses")).ok(); }
+    catch { return false; }
+  }, { timeout: 30_000 }).toBe(true);
+  await page.reload();
+  await expect(row).toHaveCount(0);
+});
