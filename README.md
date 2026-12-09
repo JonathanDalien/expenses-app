@@ -12,6 +12,8 @@ docker compose up --build -d
 
 Die Oberfläche ist unter <http://127.0.0.1:5173> und die API unter <http://127.0.0.1:8000/api/expenses> erreichbar. Compose startet PostgreSQL und führt ausstehende Migrationen vor dem API-Start aus. Die Datenbank bleibt im Docker-Volume über Container-Neustarts erhalten.
 
+Eine Ausgabe wird mit Bezeichnung, Euro-Betrag mit Komma (etwa `12,34`) und tatsächlichem Zahlungsdatum erfasst. Die API prüft das Datum in `Europe/Berlin`; bei Bedarf lässt sich die Zeitzone mit `APP_TIMEZONE=... docker compose up --build -d` ändern.
+
 Mit `docker compose down` werden die Container gestoppt und die gespeicherten Daten behalten. `docker compose down -v` löscht auch das lokale Datenbank-Volume.
 
 ## Tests
@@ -35,7 +37,7 @@ npm test
 npm run typecheck
 ```
 
-Der Browsertest läuft gegen den vollständigen Compose-Stack mit leerer lokaler Datenbank:
+Der Browsertest läuft gegen den vollständigen Compose-Stack mit leerer lokaler Datenbank und startet Datenbank und API während des Tests neu:
 
 ```sh
 docker compose up --build -d
