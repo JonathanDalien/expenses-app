@@ -1,4 +1,3 @@
-import os
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -7,7 +6,11 @@ from fastapi import FastAPI, HTTPException, Response
 from pydantic import BaseModel, StrictInt, field_validator
 from psycopg.rows import dict_row
 
+from app.core.config import get_settings
+from app.modules.expenses.router import router as expenses_router
+
 app = FastAPI()
+app.include_router(expenses_router)
 
 
 class NewExpense(BaseModel):
@@ -42,7 +45,7 @@ class NewExpense(BaseModel):
     @field_validator("paid_on")
     @classmethod
     def paid_not_in_future(cls, value: date) -> date:
-        today = datetime.now(ZoneInfo(os.getenv("APP_TIMEZONE", "Europe/Berlin"))).date()
+        today = datetime.now(ZoneInfo(get_settings().app_timezone)).date()
         if value > today:
             raise ValueError("Zahlungsdatum darf nicht in der Zukunft liegen.")
         return value
@@ -50,7 +53,7 @@ class NewExpense(BaseModel):
 
 @app.post("/api/expenses", status_code=201)
 def create_expense(expense: NewExpense):
-    with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as connection:
+    with psycopg.connect(get_settings().require_database_url(), row_factory=dict_row) as connection:
         return connection.execute(
             """INSERT INTO expenses (name, amount_cents, paid_on)
                VALUES (%s, %s, %s)
@@ -59,20 +62,9 @@ def create_expense(expense: NewExpense):
         ).fetchone()
 
 
-@app.get("/api/expenses")
-def list_expenses():
-    with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as connection:
-        rows = connection.execute(
-            """SELECT id, name, amount_cents, paid_on, created_at
-               FROM expenses
-               ORDER BY paid_on DESC, created_at DESC, id DESC"""
-        ).fetchall()
-    return rows
-
-
 @app.delete("/api/expenses/{expense_id}", status_code=204)
 def delete_expense(expense_id: int):
-    with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+    with psycopg.connect(get_settings().require_database_url()) as connection:
         deleted = connection.execute(
             "DELETE FROM expenses WHERE id = %s RETURNING id", (expense_id,)
         ).fetchone()
