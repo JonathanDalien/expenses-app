@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
 
@@ -49,6 +49,46 @@ test("zeigt eine erfolgreich angelegte Ausgabe nach einem anfänglichen Ladefehl
   expect(await screen.findByText("Ticket")).toBeVisible();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
   expect(screen.queryByText(/Ausgaben konnten nicht geladen werden/)).not.toBeInTheDocument();
+});
+
+
+test("behält nach einem fehlgeschlagenen Folgeabruf die angelegte Ausgabe und die Warnung", async () => {
+  const created = {
+    id: 1,
+    name: "Ticket",
+    amount_cents: 1234,
+    paid_on: "2020-12-01",
+    created_at: "2020-12-03T10:00:00+00:00",
+  };
+  let finishInitialLoad!: (response: Response) => void;
+  const initialLoad = new Promise<Response>((resolve) => {
+    finishInitialLoad = resolve;
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn()
+      .mockReturnValueOnce(initialLoad)
+      .mockResolvedValueOnce(Response.json(created, { status: 201 }))
+      .mockRejectedValueOnce(new Error("offline")),
+  );
+  render(<App />);
+
+  expect(screen.getByRole("status")).toHaveTextContent("Ausgaben werden geladen");
+  fireEvent.change(screen.getByLabelText("Bezeichnung"), { target: { value: "Ticket" } });
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), { target: { value: "12,34" } });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), { target: { value: "2020-12-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
+
+  expect(await screen.findByText("Ticket")).toBeVisible();
+  await act(async () => {
+    finishInitialLoad(Response.json([]));
+  });
+
+  expect(screen.getByText("Ticket")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
+  );
+  expect(screen.getByLabelText("Bezeichnung")).toHaveValue("");
 });
 
 
@@ -104,12 +144,13 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
 
 
 test.each([
-  ["  ", "12,34", "Bezeichnung"],
-  ["Ticket", "0", "positiven Betrag"],
-  ["Ticket", "-1", "positiven Betrag"],
-  ["Ticket", "12,345", "positiven Betrag"],
-  ["Ticket", "90071992547409,92", "Betrag ist zu groß"],
-])("weist ungültige Formulareingaben zurück: %s / %s", async (name, amount, message) => {
+  ["  ", "12,34", "2020-12-01", "Bezeichnung"],
+  ["Ticket", "0", "2020-12-01", "positiven Betrag"],
+  ["Ticket", "-1", "2020-12-01", "positiven Betrag"],
+  ["Ticket", "12,345", "2020-12-01", "positiven Betrag"],
+  ["Ticket", "90071992547409,92", "2020-12-01", "Betrag ist zu groß"],
+  ["Ticket", "12,34", "", "Bitte ein Zahlungsdatum eingeben."],
+])("weist ungültige Formulareingaben zurück: %s / %s / %s", async (name, amount, paidOn, message) => {
   const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => [] });
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
@@ -117,7 +158,7 @@ test.each([
 
   fireEvent.change(screen.getByLabelText("Bezeichnung"), { target: { value: name } });
   fireEvent.change(screen.getByLabelText("Betrag (€)"), { target: { value: amount } });
-  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), { target: { value: "2020-12-01" } });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), { target: { value: paidOn } });
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(screen.getByRole("alert")).toHaveTextContent(message);

@@ -1,3 +1,5 @@
+from datetime import date
+
 from psycopg import Connection
 from psycopg.rows import TupleRow, class_row
 
@@ -16,3 +18,16 @@ class ExpenseRepository:
                    ORDER BY paid_on DESC, created_at DESC, id DESC"""
             )
             return cursor.fetchall()
+
+    def create(self, name: str, amount_cents: int, paid_on: date) -> Expense:
+        with self.connection.cursor(row_factory=class_row(Expense)) as cursor:
+            cursor.execute(
+                """INSERT INTO expenses (name, amount_cents, paid_on)
+                   VALUES (%s, %s, %s)
+                   RETURNING id, name, amount_cents, paid_on, created_at""",
+                (name, amount_cents, paid_on),
+            )
+            expense = cursor.fetchone()
+        if expense is None:
+            raise RuntimeError("Die neu angelegte Ausgabe konnte nicht gelesen werden.")
+        return expense

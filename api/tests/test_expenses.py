@@ -91,6 +91,17 @@ def test_paid_expense_can_be_created_and_retrieved_from_postgresql():
     assert listed.json() == [created.json()]
 
 
+def test_openapi_describes_the_created_expense_response():
+    with TestClient(app) as client:
+        openapi = client.get("/openapi.json").json()
+
+    operations = openapi["paths"]["/api/expenses"]
+    created = operations["post"]["responses"]["201"]["content"]["application/json"]["schema"]
+    listed = operations["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    assert "$ref" in created
+    assert created == listed["items"]
+
+
 def test_blank_expense_name_is_rejected_without_saving():
     with TestClient(app) as client:
         response = client.post(
@@ -102,6 +113,61 @@ def test_blank_expense_name_is_rejected_without_saving():
     assert response.status_code == 422
     assert "Bezeichnung" in str(response.json())
     assert listed.json() == []
+
+
+def test_invalid_fields_keep_their_422_details_and_order():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={"name": "  ", "amount_cents": True, "paid_on": "2999-01-01"},
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "value_error",
+                "loc": ["body", "name"],
+                "msg": "Value error, Bezeichnung darf nicht leer sein.",
+                "input": "  ",
+                "ctx": {"error": {}},
+            },
+            {
+                "type": "value_error",
+                "loc": ["body", "amount_cents"],
+                "msg": "Value error, Betrag muss in ganzen Cent angegeben werden.",
+                "input": True,
+                "ctx": {"error": {}},
+            },
+            {
+                "type": "value_error",
+                "loc": ["body", "paid_on"],
+                "msg": "Value error, Zahlungsdatum darf nicht in der Zukunft liegen.",
+                "input": "2999-01-01",
+                "ctx": {"error": {}},
+            },
+        ]
+    }
+    assert listed.json() == []
+
+
+def test_missing_payment_date_preserves_its_422_detail():
+    body = {"name": "Ticket", "amount_cents": 1}
+    with TestClient(app) as client:
+        response = client.post("/api/expenses", json=body)
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "missing",
+                "loc": ["body", "paid_on"],
+                "msg": "Field required",
+                "input": body,
+            }
+        ]
+    }
 
 
 @pytest.mark.parametrize("amount_cents", [0, -1])
@@ -139,7 +205,7 @@ def test_configured_timezone_defines_today(monkeypatch):
             return datetime(2026, 1, 1, 11, 30, tzinfo=timezone.utc).astimezone(tz)
 
     monkeypatch.setenv("APP_TIMEZONE", "Pacific/Kiritimati")
-    monkeypatch.setattr("app.main.datetime", FrozenDatetime)
+    monkeypatch.setattr("app.modules.expenses.service.datetime", FrozenDatetime)
 
     with TestClient(app) as client:
         today = client.post(
