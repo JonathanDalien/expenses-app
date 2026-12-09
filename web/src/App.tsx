@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 type Expense = {
   id: number;
   name: string;
   amount_cents: number;
   paid_on: string;
+  created_at?: string;
 };
 
 type ListState =
@@ -14,6 +15,65 @@ type ListState =
 
 export function App() {
   const [list, setList] = useState<ListState>({ status: "loading" });
+  const [name, setName] = useState("");
+  const [amount, setAmount] = useState("");
+  const [paidOn, setPaidOn] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function saveExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    const match = /^(\d+)(?:,(\d{1,2}))?$/.exec(amount.trim());
+    if (!trimmedName) {
+      setSaveError("Bitte eine Bezeichnung eingeben.");
+      return;
+    }
+    if (!match) {
+      setSaveError("Bitte einen positiven Betrag in Euro und Cent eingeben.");
+      return;
+    }
+    const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0") || "0");
+    if (cents <= 0n || cents > BigInt(Number.MAX_SAFE_INTEGER)) {
+      setSaveError("Bitte einen positiven Betrag in Euro und Cent eingeben.");
+      return;
+    }
+    if (!paidOn) {
+      setSaveError("Bitte ein Zahlungsdatum eingeben.");
+      return;
+    }
+    setSaveError("");
+    setSaving(true);
+    let failureMessage = "Ausgabe konnte nicht gespeichert werden. Bitte versuche es erneut.";
+    try {
+      const response = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: trimmedName, amount_cents: Number(cents), paid_on: paidOn }),
+      });
+      if (!response.ok) {
+        if (response.status === 422) {
+          const error = await response.json() as { detail?: { msg?: string }[] };
+          failureMessage = error.detail?.[0]?.msg?.replace(/^Value error, /, "") ?? failureMessage;
+        }
+        throw new Error("Speichern fehlgeschlagen");
+      }
+      const created = await response.json() as Expense;
+      setList((current) => current.status === "ready"
+        ? { status: "ready", expenses: [created, ...current.expenses].sort((a, b) =>
+            b.paid_on.localeCompare(a.paid_on) ||
+            (b.created_at ?? "").localeCompare(a.created_at ?? "") ||
+            b.id - a.id) }
+        : current);
+      setName("");
+      setAmount("");
+      setPaidOn("");
+    } catch {
+      setSaveError(failureMessage);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -34,6 +94,13 @@ export function App() {
   return (
     <main>
       <h1>Ausgaben</h1>
+      <form onSubmit={saveExpense} noValidate>
+        <label>Bezeichnung <input value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <label>Betrag (€) <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+        <label>Zahlungsdatum <input type="date" value={paidOn} onChange={(event) => setPaidOn(event.target.value)} /></label>
+        <button type="submit" disabled={saving}>{saving ? "Wird gespeichert …" : "Ausgabe anlegen"}</button>
+      </form>
+      {saveError && <p role="alert">{saveError}</p>}
       {list.status === "loading" && <p role="status">Ausgaben werden geladen …</p>}
       {list.status === "error" && <p role="alert">Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.</p>}
       {list.status === "ready" && list.expenses.length === 0 && (
@@ -44,7 +111,7 @@ export function App() {
           {list.expenses.map((expense) => (
             <li key={expense.id}>
               <span>{expense.name}</span>
-              <span>{expense.amount_cents} Cent</span>
+              <span>{(BigInt(expense.amount_cents) / 100n).toLocaleString("de-DE")},{(BigInt(expense.amount_cents) % 100n).toString().padStart(2, "0")} €</span>
               <time dateTime={expense.paid_on}>{expense.paid_on}</time>
             </li>
           ))}
