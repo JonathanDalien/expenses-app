@@ -8,9 +8,14 @@ type Props = {
 };
 
 export function ExpenseList({ list, onSelectForDeletion }: Props) {
-  if (list.status === "loading") return <p role="status">Ausgaben werden geladen …</p>;
+  if (list.status === "loading")
+    return <p role="status">Ausgaben werden geladen …</p>;
   if (list.status === "error") {
-    return <p role="alert">Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.</p>;
+    return (
+      <p role="alert">
+        Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.
+      </p>
+    );
   }
   if (list.expenses.length === 0) return <p>Noch keine Ausgaben</p>;
 

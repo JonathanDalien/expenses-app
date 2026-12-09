@@ -26,7 +26,9 @@ export async function createExpense(expense: NewExpense): Promise<Expense> {
     });
   } catch (error) {
     if (error instanceof ApiError && error.response.status === 422) {
-      const validation = (await error.response.json()) as { detail?: { msg?: string }[] };
+      const validation = (await error.response.json()) as {
+        detail?: { msg?: string }[];
+      };
       const message = validation.detail?.[0]?.msg;
       if (typeof message === "string") {
         throw new ExpenseValidationError(message.replace(/^Value error, /, ""));

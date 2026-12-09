@@ -4,9 +4,11 @@ export function parseAmount(amount: string): number {
   const match = /^(\d+)(?:,(\d{1,2}))?$/.exec(amount.trim());
   if (!match) throw new Error(invalidAmount);
 
-  const cents = BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
+  const cents =
+    BigInt(match[1]) * 100n + BigInt((match[2] ?? "").padEnd(2, "0"));
   if (cents <= 0n) throw new Error(invalidAmount);
-  if (cents > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Betrag ist zu groß.");
+  if (cents > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new Error("Betrag ist zu groß.");
   return Number(cents);
 }
 

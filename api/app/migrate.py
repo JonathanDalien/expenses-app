@@ -4,7 +4,6 @@ import psycopg
 
 from app.core.config import get_settings
 
-
 MIGRATIONS = Path(__file__).with_name("migrations")
 
 

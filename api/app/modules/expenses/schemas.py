@@ -11,7 +11,12 @@ from pydantic import (
     field_serializer,
 )
 
-from .service import validate_amount_range, validate_name, validate_payment_date, validate_whole_cents
+from .service import (
+    validate_amount_range,
+    validate_name,
+    validate_payment_date,
+    validate_whole_cents,
+)
 
 
 class NewExpense(BaseModel):

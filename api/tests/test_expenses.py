@@ -1,5 +1,5 @@
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import psycopg
@@ -79,7 +79,11 @@ def test_paid_expense_can_be_created_and_retrieved_from_postgresql():
     with TestClient(app) as client:
         created = client.post(
             "/api/expenses",
-            json={"name": "  Bahnticket  ", "amount_cents": 1234, "paid_on": "2020-12-01"},
+            json={
+                "name": "  Bahnticket  ",
+                "amount_cents": 1234,
+                "paid_on": "2020-12-01",
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -96,8 +100,12 @@ def test_openapi_describes_the_created_expense_response():
         openapi = client.get("/openapi.json").json()
 
     operations = openapi["paths"]["/api/expenses"]
-    created = operations["post"]["responses"]["201"]["content"]["application/json"]["schema"]
-    listed = operations["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+    created = operations["post"]["responses"]["201"]["content"]["application/json"][
+        "schema"
+    ]
+    listed = operations["get"]["responses"]["200"]["content"]["application/json"][
+        "schema"
+    ]
     assert "$ref" in created
     assert created == listed["items"]
 
@@ -175,7 +183,11 @@ def test_nonpositive_amount_is_rejected_without_saving(amount_cents):
     with TestClient(app) as client:
         response = client.post(
             "/api/expenses",
-            json={"name": "Ticket", "amount_cents": amount_cents, "paid_on": "2020-12-01"},
+            json={
+                "name": "Ticket",
+                "amount_cents": amount_cents,
+                "paid_on": "2020-12-01",
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -189,7 +201,11 @@ def test_future_payment_date_is_rejected_without_saving():
     with TestClient(app) as client:
         response = client.post(
             "/api/expenses",
-            json={"name": "Ticket", "amount_cents": 1234, "paid_on": tomorrow.isoformat()},
+            json={
+                "name": "Ticket",
+                "amount_cents": 1234,
+                "paid_on": tomorrow.isoformat(),
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -202,7 +218,7 @@ def test_configured_timezone_defines_today(monkeypatch):
     class FrozenDatetime(datetime):
         @classmethod
         def now(cls, tz=None):
-            return datetime(2026, 1, 1, 11, 30, tzinfo=timezone.utc).astimezone(tz)
+            return datetime(2026, 1, 1, 11, 30, tzinfo=UTC).astimezone(tz)
 
     monkeypatch.setenv("APP_TIMEZONE", "Pacific/Kiritimati")
     monkeypatch.setattr("app.modules.expenses.service.datetime", FrozenDatetime)
@@ -229,10 +245,13 @@ def test_expenses_are_stable_in_payment_date_order_across_clients():
             ("Zweite", "2020-01-03"),
             ("Mitte", "2020-01-02"),
         ]:
-            assert client.post(
-                "/api/expenses",
-                json={"name": name, "amount_cents": 100, "paid_on": paid_on},
-            ).status_code == 201
+            assert (
+                client.post(
+                    "/api/expenses",
+                    json={"name": name, "amount_cents": 100, "paid_on": paid_on},
+                ).status_code
+                == 201
+            )
 
     with TestClient(app) as fresh_client:
         first = fresh_client.get("/api/expenses").json()
@@ -274,7 +293,11 @@ def test_amount_beyond_exact_browser_range_is_rejected_without_saving(amount_cen
     with TestClient(app) as client:
         response = client.post(
             "/api/expenses",
-            json={"name": "Ticket", "amount_cents": amount_cents, "paid_on": "2020-12-01"},
+            json={
+                "name": "Ticket",
+                "amount_cents": amount_cents,
+                "paid_on": "2020-12-01",
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -287,7 +310,11 @@ def test_largest_exact_browser_amount_round_trips_unchanged():
     with TestClient(app) as client:
         created = client.post(
             "/api/expenses",
-            json={"name": "Grenzwert", "amount_cents": 2**53 - 1, "paid_on": "2020-12-01"},
+            json={
+                "name": "Grenzwert",
+                "amount_cents": 2**53 - 1,
+                "paid_on": "2020-12-01",
+            },
         )
         listed = client.get("/api/expenses")
 

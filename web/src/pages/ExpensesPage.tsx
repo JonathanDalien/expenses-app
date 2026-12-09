@@ -8,7 +8,8 @@ import {
 } from "../features/expenses";
 
 export function ExpensesPage() {
-  const { list, listWarning, saving, saveExpense, removeExpense } = useExpenses();
+  const { list, listWarning, saving, saveExpense, removeExpense } =
+    useExpenses();
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
 
   return (
