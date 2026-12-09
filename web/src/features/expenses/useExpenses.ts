@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createExpense, deleteExpense, fetchExpenses, type Expense, type NewExpense } from "./api";
 
 export type ExpenseListState =
@@ -10,6 +10,7 @@ export function useExpenses() {
   const [list, setList] = useState<ExpenseListState>({ status: "loading" });
   const [listWarning, setListWarning] = useState("");
   const [saving, setSaving] = useState(false);
+  const deletionsDuringRefresh = useRef<Set<number> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -36,8 +37,14 @@ export function useExpenses() {
     try {
       const created = await createExpense(input);
       onSaved();
+      const deleted = new Set<number>();
+      deletionsDuringRefresh.current = deleted;
       try {
-        setList({ status: "ready", expenses: await fetchExpenses() });
+        const expenses = await fetchExpenses();
+        setList({
+          status: "ready",
+          expenses: expenses.filter((expense) => !deleted.has(expense.id)),
+        });
         setListWarning("");
       } catch {
         setList((current) => ({
@@ -47,6 +54,8 @@ export function useExpenses() {
         setListWarning(
           "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
         );
+      } finally {
+        deletionsDuringRefresh.current = null;
       }
     } finally {
       setSaving(false);
@@ -55,6 +64,7 @@ export function useExpenses() {
 
   async function removeExpense(id: number): Promise<void> {
     await deleteExpense(id);
+    deletionsDuringRefresh.current?.add(id);
     setList((current) =>
       current.status === "ready"
         ? { status: "ready", expenses: current.expenses.filter((expense) => expense.id !== id) }

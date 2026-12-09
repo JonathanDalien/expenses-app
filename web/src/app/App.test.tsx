@@ -249,6 +249,46 @@ test("löscht nach Bestätigung nur die gewählte Ausgabe", async () => {
 });
 
 
+test("behält eine bestätigte Löschung bei einem überlappenden Listenabruf bei", async () => {
+  const ticket = {
+    id: 1,
+    name: "Bahnticket",
+    amount_cents: 1234,
+    paid_on: "2020-12-01",
+    created_at: "2020-12-03T10:00:00+00:00",
+  };
+  const coffee = { ...ticket, id: 2, name: "Kaffee" };
+  let finishRefresh!: (response: Response) => void;
+  const refresh = new Promise<Response>((resolve) => {
+    finishRefresh = resolve;
+  });
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json([ticket]))
+    .mockResolvedValueOnce(Response.json(coffee, { status: 201 }))
+    .mockReturnValueOnce(refresh)
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.change(screen.getByLabelText("Bezeichnung"), { target: { value: "Kaffee" } });
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), { target: { value: "12,34" } });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), { target: { value: "2020-12-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
+  await waitFor(() => expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/expenses"));
+
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+  await waitFor(() => expect(screen.queryByText("Bahnticket")).not.toBeInTheDocument());
+  expect(fetchMock).toHaveBeenNthCalledWith(4, "/api/expenses/1", { method: "DELETE" });
+
+  await act(async () => {
+    finishRefresh(Response.json([ticket, coffee]));
+  });
+  expect(screen.getByText("Kaffee")).toBeVisible();
+  expect(screen.queryByText("Bahnticket")).not.toBeInTheDocument();
+});
+
 test("erhält die Ausgabe bei einem Löschfehler und ermöglicht den erneuten Versuch", async () => {
   const fetchMock = vi.fn()
     .mockResolvedValueOnce({ ok: true, json: async () => [
