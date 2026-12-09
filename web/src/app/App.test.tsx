@@ -15,7 +15,9 @@ test("zeigt eine verständliche leere Ausgabenliste", async () => {
 
   render(<App />);
 
+  expect(screen.getByRole("status")).toHaveTextContent("Ausgaben werden geladen");
   expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
 });
 
 test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {

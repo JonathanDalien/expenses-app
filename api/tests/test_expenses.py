@@ -27,21 +27,52 @@ def test_empty_expense_list_comes_from_postgresql():
     assert response.json() == []
 
 
+def test_openapi_describes_the_expenses_list_response():
+    with TestClient(app) as client:
+        openapi = client.get("/openapi.json").json()
+
+    schema = openapi["paths"]["/api/expenses"]["get"]["responses"]["200"]["content"][
+        "application/json"
+    ]["schema"]
+    assert schema["type"] == "array"
+    response_name = schema["items"]["$ref"].rsplit("/", 1)[-1]
+    response_schema = openapi["components"]["schemas"][response_name]
+    properties = response_schema["properties"]
+    expected = {
+        "id": ("integer", None),
+        "name": ("string", None),
+        "amount_cents": ("integer", None),
+        "paid_on": ("string", "date"),
+        "created_at": ("string", "date-time"),
+    }
+    assert set(response_schema["required"]) == expected.keys()
+    assert {
+        name: (property_schema["type"], property_schema.get("format"))
+        for name, property_schema in properties.items()
+    } == expected
+
+
 def test_expense_list_reads_existing_postgresql_rows():
     with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as connection:
         connection.execute(
-            """INSERT INTO expenses (name, amount_cents, paid_on)
-               VALUES (%s, %s, %s)""",
-            ("Bahnticket", 1234, "2026-12-01"),
+            """INSERT INTO expenses (name, amount_cents, paid_on, created_at)
+               VALUES (%s, %s, %s, %s)""",
+            ("Bahnticket", 1234, "2026-12-01", "2026-12-01T10:00:00.123456+00:00"),
         )
 
     with TestClient(app) as client:
         response = client.get("/api/expenses")
 
     assert response.status_code == 200
-    assert response.json()[0]["name"] == "Bahnticket"
-    assert response.json()[0]["amount_cents"] == 1234
-    assert response.json()[0]["paid_on"] == "2026-12-01"
+    assert response.json() == [
+        {
+            "id": 1,
+            "name": "Bahnticket",
+            "amount_cents": 1234,
+            "paid_on": "2026-12-01",
+            "created_at": "2026-12-01T10:00:00.123456+00:00",
+        }
+    ]
 
 
 def test_paid_expense_can_be_created_and_retrieved_from_postgresql():
@@ -143,6 +174,20 @@ def test_expenses_are_stable_in_payment_date_order_across_clients():
 
     assert [expense["name"] for expense in first] == ["Zweite", "Erste", "Mitte", "Alt"]
     assert second == first
+
+
+def test_expenses_with_the_same_payment_and_creation_time_are_sorted_by_id():
+    with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as connection:
+        connection.execute(
+            """INSERT INTO expenses (name, amount_cents, paid_on)
+               VALUES ('Erste', 100, '2020-01-03'), ('Zweite', 100, '2020-01-03')"""
+        )
+
+    with TestClient(app) as client:
+        response = client.get("/api/expenses")
+
+    assert response.status_code == 200
+    assert [expense["name"] for expense in response.json()] == ["Zweite", "Erste"]
 
 
 def test_fractional_cent_amount_is_rejected():
