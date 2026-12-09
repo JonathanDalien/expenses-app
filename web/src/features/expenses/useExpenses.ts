@@ -15,10 +15,18 @@ export function useExpenses() {
     let active = true;
     fetchExpenses()
       .then((expenses) => {
-        if (active) setList({ status: "ready", expenses });
+        if (active) {
+          setList((current) =>
+            current.status === "loading" ? { status: "ready", expenses } : current,
+          );
+        }
       })
       .catch(() => {
-        if (active) setList({ status: "error" });
+        if (active) {
+          setList((current) =>
+            current.status === "loading" ? { status: "error" } : current,
+          );
+        }
       });
     return () => { active = false; };
   }, []);
