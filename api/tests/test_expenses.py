@@ -236,6 +236,10 @@ def test_deleted_expense_is_gone_for_a_new_client():
             "/api/expenses",
             json={"name": "Bahnticket", "amount_cents": 1234, "paid_on": "2020-12-01"},
         ).json()
+        retained = client.post(
+            "/api/expenses",
+            json={"name": "Kaffee", "amount_cents": 100, "paid_on": "2020-12-02"},
+        ).json()
         response = client.delete(f"/api/expenses/{created['id']}")
 
     with TestClient(app) as fresh_client:
@@ -243,7 +247,7 @@ def test_deleted_expense_is_gone_for_a_new_client():
 
     assert response.status_code == 204
     assert response.content == b""
-    assert listed.json() == []
+    assert listed.json() == [retained]
 
 
 def test_deleting_unknown_expense_returns_not_found():
@@ -251,3 +255,4 @@ def test_deleting_unknown_expense_returns_not_found():
         response = client.delete("/api/expenses/12345")
 
     assert response.status_code == 404
+    assert response.json() == {"detail": "Ausgabe nicht gefunden."}

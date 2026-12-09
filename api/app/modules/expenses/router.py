@@ -1,13 +1,22 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from .models import Expense
 from .schemas import ExpenseResponse
-from .service import ExpenseService
+from .service import ExpenseNotFoundError, ExpenseService
 
 router = APIRouter(prefix="/api/expenses")
 Service = Annotated[ExpenseService, Depends()]
+
+
+@router.delete("/{expense_id}", status_code=204)
+def delete_expense(expense_id: int, service: Service) -> Response:
+    try:
+        service.delete(expense_id)
+    except ExpenseNotFoundError as error:
+        raise HTTPException(status_code=404, detail="Ausgabe nicht gefunden.") from error
+    return Response(status_code=204)
 
 
 @router.get("", response_model=list[ExpenseResponse])
