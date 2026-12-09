@@ -208,12 +208,13 @@ test("löscht nach Bestätigung nur die gewählte Ausgabe", async () => {
 });
 
 
-test("meldet einen fehlgeschlagenen Löschversuch und erhält die Ausgabe", async () => {
+test("erhält die Ausgabe bei einem Löschfehler und ermöglicht den erneuten Versuch", async () => {
   const fetchMock = vi.fn()
     .mockResolvedValueOnce({ ok: true, json: async () => [
       { id: 1, name: "Bahnticket", amount_cents: 1234, paid_on: "2020-12-01" },
     ] })
-    .mockResolvedValueOnce({ ok: false, status: 500 });
+    .mockResolvedValueOnce({ ok: false, status: 500 })
+    .mockResolvedValueOnce({ ok: true, status: 204 });
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
 
@@ -221,7 +222,14 @@ test("meldet einen fehlgeschlagenen Löschversuch und erhält die Ausgabe", asyn
   fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
   fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
 
+  expect(screen.getByRole("button", { name: "Wird gelöscht …" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Abbrechen" })).toBeDisabled();
   expect(await screen.findByRole("alert")).toHaveTextContent("Ausgabe konnte nicht gelöscht werden");
   expect(screen.getByRole("dialog")).toHaveTextContent("Bahnticket");
   expect(screen.getByText("Bahnticket")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+
+  expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
