@@ -14,18 +14,21 @@ const sources = {
   "tsconfig.json": JSON.stringify({
     compilerOptions: { paths: { "@/*": ["./src/*"] } },
   }),
-  "src/app/App.ts": 'import "../pages/ExpensesPage";',
-  "src/pages/ExpensesPage.ts": 'import "../features/expenses";',
+  "src/app/App.ts":
+    'import "../pages/ExpensesPage"; import "../shared/format";',
+  "src/pages/ExpensesPage.ts":
+    'import "../features/expenses"; import "../shared/format";',
   "src/features/expenses/index.ts":
     'export { expense } from "./nested/service";',
   "src/features/expenses/nested/service.ts": `
     import type { Budget } from "../../budgets";
-    import { http } from "../../../shared/api";
+    import { http } from "../../../shared/api/http";
     export const expense: Budget = http;
   `,
   "src/features/budgets/index.ts": 'export type { Budget } from "./internal";',
   "src/features/budgets/internal.ts": "export type Budget = number;",
-  "src/shared/api.ts": "export const http = 1;",
+  "src/shared/api/http.ts": "export const http = 1;",
+  "src/shared/format.ts": 'export const globExample = "import.meta.glob()";',
 };
 
 for (const [name, overrides, diagnostic] of [
@@ -33,10 +36,28 @@ for (const [name, overrides, diagnostic] of [
   [
     "upward dependency",
     {
-      "src/shared/api.ts":
-        'import "../pages/ExpensesPage"; export const http = 1;',
+      "src/shared/api/http.ts":
+        'import "../../pages/ExpensesPage"; export const http = 1;',
     },
-    /shared-depends-downward.*src\/shared\/api\.ts.*src\/pages\/ExpensesPage\.ts/,
+    /shared-depends-downward.*src\/shared\/api\/http\.ts.*src\/pages\/ExpensesPage\.ts/,
+  ],
+  [
+    "page bypasses the feature HTTP API",
+    { "src/pages/ExpensesPage.ts": 'import "../shared/api/http";' },
+    /no-http-from-ui.*src\/pages\/ExpensesPage\.ts.*src\/shared\/api\/http\.ts/,
+  ],
+  [
+    "app bypasses the feature HTTP API",
+    { "src/app/App.ts": 'import "../shared/api/http";' },
+    /no-http-from-ui.*src\/app\/App\.ts.*src\/shared\/api\/http\.ts/,
+  ],
+  [
+    "eager Vite glob can import feature internals",
+    {
+      "src/pages/ExpensesPage.ts":
+        'export const modules = import.meta.glob("../features/*/internal.ts", { eager: true });',
+    },
+    /no-vite-glob.*src\/pages\/ExpensesPage\.ts.*import\.meta\.glob/,
   ],
   [
     "private type import using a path alias",

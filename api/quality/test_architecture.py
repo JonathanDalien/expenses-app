@@ -10,13 +10,17 @@ SOURCES = {
     "app/__init__.py": "",
     "app/main.py": "from app.modules.expenses import expenses_router",
     "app/modules/__init__.py": "",
-    "app/modules/expenses/__init__.py": "from .router import router as expenses_router",
+    "app/modules/expenses/__init__.py": (
+        'from .router import router as expenses_router\n__all__ = ["expenses_router"]'
+    ),
     "app/modules/expenses/router.py": "from .service import ExpenseService\nrouter = None",
     "app/modules/expenses/service.py": (
         "from . import repository\nfrom ..budgets import Budget\nclass ExpenseService: pass"
     ),
     "app/modules/expenses/repository.py": "",
-    "app/modules/budgets/__init__.py": "from .models import Budget as Budget",
+    "app/modules/budgets/__init__.py": (
+        'from .models import Budget\n__all__ = ["Budget"]'
+    ),
     "app/modules/budgets/models.py": "class Budget: pass",
     "app/modules/budgets/repository.py": "",
 }
@@ -47,6 +51,47 @@ SOURCES = {
         ),
         (
             {
+                "app/modules/budgets/public.py": "service = None",
+                "app/main.py": "from app.modules.budgets.public import service",
+            },
+            "private module: app.main -> app.modules.budgets.public",
+        ),
+        (
+            {
+                "app/modules/budgets/public/__init__.py": "",
+                "app/modules/budgets/public/internal.py": "service = None",
+                "app/main.py": "from app.modules.budgets.public.internal import service",
+            },
+            "private module: app.main -> app.modules.budgets.public.internal",
+        ),
+        (
+            {
+                "app/modules/expenses/service.py": (
+                    "import app.modules.budgets as budgets\n"
+                    "repository = budgets.repository"
+                ),
+            },
+            "public export: app.modules.expenses.service -> app.modules.budgets",
+        ),
+        (
+            {
+                "app/modules/expenses/service.py": (
+                    "from .. import budgets\nrepository = budgets.repository"
+                ),
+            },
+            "public export: app.modules.expenses.service -> app.modules.budgets",
+        ),
+        (
+            {
+                "app/modules/budgets/__init__.py": (
+                    'from .models import Budget\n__all__ = ["Budget"]\ninternal = None'
+                ),
+                "app/modules/expenses/service.py": "from ..budgets import internal",
+            },
+            "public export: app.modules.expenses.service -> app.modules.budgets.internal",
+        ),
+        (
+            {
                 "app/modules/expenses/models/__init__.py": "",
                 "app/modules/expenses/models/first.py": "from . import second",
                 "app/modules/expenses/models/second.py": "from . import first",
@@ -66,6 +111,11 @@ SOURCES = {
         "layer-skip",
         "layer-up",
         "private-type-import",
+        "public-named-file",
+        "public-named-package",
+        "foreign-package-import",
+        "foreign-package-from-import",
+        "undeclared-export",
         "file-cycle",
         "module-cycle",
     ],

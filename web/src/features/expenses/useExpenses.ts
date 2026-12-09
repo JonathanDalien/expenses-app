@@ -16,29 +16,45 @@ export function useExpenses() {
   const [list, setList] = useState<ExpenseListState>({ status: "loading" });
   const [listWarning, setListWarning] = useState("");
   const [saving, setSaving] = useState(false);
+  const deletionsDuringInitialLoad = useRef<Set<number> | null>(null);
   const deletionsDuringRefresh = useRef<Set<number> | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const deleted = new Set<number>();
+    deletionsDuringInitialLoad.current = deleted;
     fetchExpenses()
       .then((expenses) => {
-        if (active) {
-          setList((current) =>
-            current.status === "loading"
-              ? { status: "ready", expenses }
-              : current,
-          );
-        }
+        if (deletionsDuringInitialLoad.current !== deleted) return;
+        deletionsDuringInitialLoad.current = null;
+        const remaining = expenses.filter(
+          (expense) => !deleted.has(expense.id),
+        );
+        const loadedIds = new Set(remaining.map((expense) => expense.id));
+        setList((current) => ({
+          status: "ready",
+          expenses:
+            current.status === "ready"
+              ? [
+                  ...current.expenses.filter(
+                    (expense) => !loadedIds.has(expense.id),
+                  ),
+                  ...remaining,
+                ].sort((first, second) =>
+                  second.paid_on.localeCompare(first.paid_on),
+                )
+              : remaining,
+        }));
       })
       .catch(() => {
-        if (active) {
+        if (deletionsDuringInitialLoad.current === deleted) {
+          deletionsDuringInitialLoad.current = null;
           setList((current) =>
             current.status === "loading" ? { status: "error" } : current,
           );
         }
       });
     return () => {
-      active = false;
+      deletionsDuringInitialLoad.current = null;
     };
   }, []);
 
@@ -54,19 +70,21 @@ export function useExpenses() {
       deletionsDuringRefresh.current = deleted;
       try {
         const expenses = await fetchExpenses();
+        deletionsDuringInitialLoad.current = null;
         setList({
           status: "ready",
           expenses: expenses.filter((expense) => !deleted.has(expense.id)),
         });
         setListWarning("");
       } catch {
-        setList((current) => ({
-          status: "ready",
-          expenses:
-            current.status === "ready"
-              ? [created, ...current.expenses]
-              : [created],
-        }));
+        if (!deleted.has(created.id)) {
+          setList((current) => {
+            const expenses = current.status === "ready" ? current.expenses : [];
+            if (expenses.some((expense) => expense.id === created.id))
+              return current;
+            return { status: "ready", expenses: [created, ...expenses] };
+          });
+        }
         setListWarning(
           "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
         );
@@ -80,6 +98,7 @@ export function useExpenses() {
 
   async function removeExpense(id: number): Promise<void> {
     await deleteExpense(id);
+    deletionsDuringInitialLoad.current?.add(id);
     deletionsDuringRefresh.current?.add(id);
     setList((current) =>
       current.status === "ready"

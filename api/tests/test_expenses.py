@@ -265,7 +265,8 @@ def test_expenses_with_the_same_payment_and_creation_time_are_sorted_by_id():
     with psycopg.connect(os.environ["TEST_DATABASE_URL"]) as connection:
         connection.execute(
             """INSERT INTO expenses (name, amount_cents, paid_on)
-               VALUES ('Erste', 100, '2020-01-03'), ('Zweite', 100, '2020-01-03')"""
+               VALUES (%s, %s, %s), (%s, %s, %s)""",
+            ("Erste", 100, "2020-01-03", "Zweite", 100, "2020-01-03"),
         )
 
     with TestClient(app) as client:

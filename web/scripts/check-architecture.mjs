@@ -1,7 +1,9 @@
 import console from "node:console";
+import { readFileSync } from "node:fs";
 import process from "node:process";
 import { cruise } from "dependency-cruiser";
 import extractTSConfig from "dependency-cruiser/config-utl/extract-ts-config";
+import ts from "typescript";
 
 const feature = (path) =>
   /^src\/features\/[^/]+\//.exec(path)?.[0].slice(0, -1);
@@ -26,6 +28,11 @@ const rules = [
     name: "app-composes-pages",
     from: { path: "^src/app/" },
     to: { path: "^src/(?!app/|pages/|shared/)" },
+  },
+  {
+    name: "no-http-from-ui",
+    from: { path: "^src/(?:app|pages)/" },
+    to: { path: "^src/shared/api/http\\.(?:[cm]?[jt]s|[jt]sx)$" },
   },
   {
     name: "entry-composes-app",
@@ -57,6 +64,18 @@ const rules = [
     to: { couldNotResolve: true },
   },
 ];
+
+function usesViteGlob(node) {
+  if (
+    ts.isPropertyAccessExpression(node) &&
+    ts.isMetaProperty(node.expression) &&
+    node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+    node.name.text === "glob"
+  ) {
+    return true;
+  }
+  return ts.forEachChild(node, usesViteGlob);
+}
 
 function findFeatureCycle(modules) {
   const edges = new Map();
@@ -113,6 +132,17 @@ const { modules, summary } = JSON.parse(output);
 const violations = summary.violations.map(
   ({ rule, from, to }) => `${rule.name}: ${from} -> ${to}`,
 );
+for (const { source } of modules) {
+  if (!/^src\/.*\.(?:[cm]?[jt]s|[jt]sx)$/.test(source)) continue;
+  const syntax = ts.createSourceFile(
+    source,
+    readFileSync(source, "utf8"),
+    ts.ScriptTarget.Latest,
+  );
+  if (usesViteGlob(syntax)) {
+    violations.push(`no-vite-glob: ${source} -> import.meta.glob`);
+  }
+}
 const featureCycle = findFeatureCycle(modules);
 if (featureCycle) violations.push(`feature-cycle: ${featureCycle}`);
 
