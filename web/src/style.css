@@ -1,0 +1,25 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  background: #f7f8f6;
+  color: #23332d;
+}
+
+main {
+  max-width: 720px;
+  margin: 4rem auto;
+  padding: 2rem;
+  background: white;
+  border: 1px solid #dce5df;
+  border-radius: 12px;
+}
+
+h1 { margin-top: 0; }
+
+li {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid #dce5df;
+}
