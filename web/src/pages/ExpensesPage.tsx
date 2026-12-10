@@ -18,6 +18,7 @@ export function ExpensesPage() {
       <ExpenseForm saving={saving} onSave={saveExpense} />
       {listWarning && <p role="alert">{listWarning}</p>}
       <ExpenseList list={list} onSelectForDeletion={setDeleteTarget} />
+      <footer>Expenses</footer>
       {deleteTarget && (
         <DeleteExpenseDialog
           key={deleteTarget.id}
