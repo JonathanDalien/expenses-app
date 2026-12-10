@@ -12,7 +12,7 @@ export function parseAmount(amount: string): number {
   return Number(cents);
 }
 
-export function formatAmount(amountCents: number): string {
+export function formatAmount(amountCents: number | bigint): string {
   const cents = BigInt(amountCents);
   const euros = (cents / 100n).toLocaleString("de-DE");
   const fraction = (cents % 100n).toString().padStart(2, "0");
