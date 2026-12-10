@@ -46,8 +46,10 @@ test("zeigt eine verständliche leere Ausgabenliste", async () => {
   expect(screen.getByRole("status")).toHaveTextContent(
     "Ausgaben werden geladen",
   );
+  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
   expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
 });
 
 test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
@@ -59,6 +61,41 @@ test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
     "Ausgaben konnten nicht geladen werden",
   );
   expect(screen.queryByText("Noch keine Ausgaben")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
+});
+
+test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
+  const ticket = {
+    id: 1,
+    name: "Bahnticket",
+    amount_cents: 1234,
+    paid_on: "2020-12-01",
+  };
+  const coffee = { ...ticket, id: 2, name: "Ticket", amount_cents: 300 };
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([ticket]))
+      .mockResolvedValueOnce(Response.json(coffee, { status: 201 }))
+      .mockResolvedValueOnce(Response.json([coffee, ticket]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 })),
+  );
+  render(<App />);
+
+  expect(await screen.findByText("Gesamt: 12,34 €")).toBeVisible();
+  submitTicket();
+  expect(await screen.findByText("Gesamt: 15,34 €")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+  expect(await screen.findByText("Gesamt: 3,00 €")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Ticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+  expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
+  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
 });
 
 test("zeigt eine erfolgreich angelegte Ausgabe nach einem anfänglichen Ladefehler", async () => {
@@ -267,7 +304,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
-  expect(screen.getByText(/12,34\s*€/)).toBeVisible();
+  expect(screen.getByRole("listitem")).toHaveTextContent(/12,34\s*€/);
   expect(fetchMock).toHaveBeenCalledWith("/api/expenses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

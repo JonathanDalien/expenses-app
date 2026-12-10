@@ -19,22 +19,30 @@ export function ExpenseList({ list, onSelectForDeletion }: Props) {
   }
   if (list.expenses.length === 0) return <p>Noch keine Ausgaben</p>;
 
+  const totalCents = list.expenses.reduce(
+    (sum, expense) => sum + BigInt(expense.amount_cents),
+    0n,
+  );
+
   return (
-    <ul aria-label="Ausgabenliste">
-      {list.expenses.map((expense) => (
-        <li key={expense.id}>
-          <span>{expense.name}</span>
-          <span>{formatAmount(expense.amount_cents)}</span>
-          <time dateTime={expense.paid_on}>{expense.paid_on}</time>
-          <button
-            type="button"
-            aria-label={`${expense.name} löschen`}
-            onClick={() => onSelectForDeletion(expense)}
-          >
-            Löschen
-          </button>
-        </li>
-      ))}
-    </ul>
+    <>
+      <p>{`Gesamt: ${formatAmount(totalCents)}`}</p>
+      <ul aria-label="Ausgabenliste">
+        {list.expenses.map((expense) => (
+          <li key={expense.id}>
+            <span>{expense.name}</span>
+            <span>{formatAmount(expense.amount_cents)}</span>
+            <time dateTime={expense.paid_on}>{expense.paid_on}</time>
+            <button
+              type="button"
+              aria-label={`${expense.name} löschen`}
+              onClick={() => onSelectForDeletion(expense)}
+            >
+              Löschen
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
