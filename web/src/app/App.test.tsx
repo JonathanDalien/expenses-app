@@ -50,6 +50,7 @@ test("zeigt eine verständliche leere Ausgabenliste", async () => {
   expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
   expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
+  expect(screen.getByText("Expenses")).toBeVisible();
 });
 
 test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
