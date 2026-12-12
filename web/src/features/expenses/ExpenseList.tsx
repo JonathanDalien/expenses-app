@@ -17,7 +17,8 @@ export function ExpenseList({ list, onSelectForDeletion }: Props) {
       </p>
     );
   }
-  if (list.expenses.length === 0) return <p>Noch keine Ausgaben</p>;
+  if (list.expenses.length === 0)
+    return <p>Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.</p>;
 
   const totalCents = list.expenses.reduce(
     (sum, expense) => sum + BigInt(expense.amount_cents),

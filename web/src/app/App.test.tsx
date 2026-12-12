@@ -47,7 +47,11 @@ test("zeigt eine verständliche leere Ausgabenliste", async () => {
     "Ausgaben werden geladen",
   );
   expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
-  expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
   expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
   expect(screen.getByText("Expenses")).toBeVisible();
@@ -61,7 +65,11 @@ test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Ausgaben konnten nicht geladen werden",
   );
-  expect(screen.queryByText("Noch keine Ausgaben")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).not.toBeInTheDocument();
   expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
 });
 
@@ -95,7 +103,11 @@ test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
 
   fireEvent.click(screen.getByRole("button", { name: "Ticket löschen" }));
   fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
-  expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
   expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
 });
 
@@ -160,7 +172,9 @@ test.each([
       fireEvent.click(
         screen.getByRole("button", { name: "Endgültig löschen" }),
       );
-      await screen.findByText("Noch keine Ausgaben");
+      await screen.findByText(
+        "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+      );
     }
     const existing = {
       ...created,
@@ -292,7 +306,9 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   vi.stubGlobal("fetch", fetchMock);
 
   render(<App />);
-  await screen.findByText("Noch keine Ausgaben");
+  await screen.findByText(
+    "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+  );
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "  Bahnticket  " },
   });
@@ -336,7 +352,9 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
   vi.stubGlobal("fetch", fetchMock);
 
   render(<App />);
-  await screen.findByText("Noch keine Ausgaben");
+  await screen.findByText(
+    "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+  );
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -351,7 +369,11 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Zahlungsdatum darf nicht in der Zukunft liegen",
   );
-  expect(screen.getByText("Noch keine Ausgaben")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
 });
 
 test.each([
@@ -369,7 +391,9 @@ test.each([
       .mockResolvedValue({ ok: true, json: async () => [] });
     vi.stubGlobal("fetch", fetchMock);
     render(<App />);
-    await screen.findByText("Noch keine Ausgaben");
+    await screen.findByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    );
 
     fireEvent.change(screen.getByLabelText("Bezeichnung"), {
       target: { value: name },
@@ -394,7 +418,9 @@ test("meldet einen fehlgeschlagenen Speicherversuch", async () => {
     .mockRejectedValueOnce(new Error("offline"));
   vi.stubGlobal("fetch", fetchMock);
   render(<App />);
-  await screen.findByText("Noch keine Ausgaben");
+  await screen.findByText(
+    "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+  );
 
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
@@ -410,7 +436,11 @@ test("meldet einen fehlgeschlagenen Speicherversuch", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Ausgabe konnte nicht gespeichert werden",
   );
-  expect(screen.getByText("Noch keine Ausgaben")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
 });
 
 test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async () => {
@@ -625,6 +655,10 @@ test("erhält die Ausgabe bei einem Löschfehler und ermöglicht den erneuten Ve
 
   fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
 
-  expect(await screen.findByText("Noch keine Ausgaben")).toBeVisible();
+  expect(
+    await screen.findByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
