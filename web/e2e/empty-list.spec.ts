@@ -7,7 +7,11 @@ test("zeigt die leere Ausgabenliste im laufenden lokalen Stack", async ({
   await page.goto("/", { waitUntil: "domcontentloaded" });
 
   await expect(page.getByRole("heading", { name: "Ausgaben" })).toBeVisible();
-  await expect(page.getByText("Noch keine Ausgaben")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -97,7 +101,11 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
 
   const readyList = page
     .getByRole("list", { name: "Ausgabenliste" })
-    .or(page.getByText("Noch keine Ausgaben"));
+    .or(
+      page.getByText(
+        "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+      ),
+    );
   await page.reload();
   await expect(readyList).toBeVisible();
   await expect(row).toHaveCount(0);
