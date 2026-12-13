@@ -12,6 +12,14 @@ docker compose up --build -d
 
 Die Oberfläche ist unter <http://127.0.0.1:5173> und die API unter <http://127.0.0.1:8000/api/expenses> erreichbar. Compose startet PostgreSQL und führt ausstehende Migrationen vor dem API-Start aus. Die Datenbank bleibt im Docker-Volume über Container-Neustarts erhalten.
 
+Den Status der lokalen Dienste prüfen:
+
+```sh
+docker compose ps -a
+```
+
+Die Dienste `db`, `api` und `web` laufen nach dem Start. `migrate` erscheint nach erfolgreichem Abschluss als `Exited (0)`; das ist kein Fehler.
+
 Eine Ausgabe wird mit Bezeichnung, Euro-Betrag mit Komma (etwa `12,34`) und tatsächlichem Zahlungsdatum erfasst. Die API prüft das Datum in `Europe/Berlin`; bei Bedarf lässt sich die Zeitzone mit `APP_TIMEZONE=... docker compose up --build -d` ändern.
 Der Betrag wird als ganze Cent-Zahl gespeichert. Die API akzeptiert Werte von 1 bis 9.007.199.254.740.991 Cent; damit bleiben Beträge im Browser exakt darstellbar.
 Zum dauerhaften Entfernen eine Ausgabe in der Liste über „Löschen“ auswählen und die angezeigte Bestätigung abschließen; „Abbrechen“ erhält die Ausgabe.
