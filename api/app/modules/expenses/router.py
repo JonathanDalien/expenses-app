@@ -1,10 +1,15 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
 
 from .models import Expense
 from .schemas import ExpenseResponse, NewExpense
-from .service import ExpenseNotFoundError, ExpenseService
+from .service import (
+    ExpenseNotFoundError,
+    ExpenseService,
+    UnknownCategoryError,
+)
 
 router = APIRouter(prefix="/api/expenses")
 Service = Annotated[ExpenseService, Depends()]
@@ -28,4 +33,19 @@ def list_expenses(service: Service) -> list[Expense]:
 
 @router.post("", status_code=201, response_model=ExpenseResponse)
 def create_expense(expense: NewExpense, service: Service) -> Expense:
-    return service.create(expense.name, expense.amount_cents, expense.paid_on)
+    try:
+        return service.create(
+            expense.name, expense.amount_cents, expense.paid_on, expense.category_id
+        )
+    except UnknownCategoryError as error:
+        raise RequestValidationError(
+            [
+                {
+                    "type": "value_error",
+                    "loc": ("body", "category_id"),
+                    "msg": "Value error, Kategorie ist unbekannt.",
+                    "input": expense.category_id,
+                    "ctx": {"error": {}},
+                }
+            ]
+        ) from error

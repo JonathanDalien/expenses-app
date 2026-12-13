@@ -3,12 +3,17 @@ from zoneinfo import ZoneInfo
 
 from app.core.config import get_settings
 from app.db.session import connect
+from app.modules.categories import CategoryService
 
 from .models import Expense
 from .repository import ExpenseRepository
 
 
 class ExpenseNotFoundError(Exception):
+    pass
+
+
+class UnknownCategoryError(Exception):
     pass
 
 
@@ -50,7 +55,13 @@ class ExpenseService:
         with connect() as connection:
             return ExpenseRepository(connection).list()
 
-    def create(self, name: str, amount_cents: int, paid_on: date) -> Expense:
+    def create(
+        self, name: str, amount_cents: int, paid_on: date, category_id: int
+    ) -> Expense:
         """Persist values that have passed the expense validators."""
         with connect() as connection:
-            return ExpenseRepository(connection).create(name, amount_cents, paid_on)
+            if not CategoryService().exists(category_id):
+                raise UnknownCategoryError(category_id)
+            return ExpenseRepository(connection).create(
+                name, amount_cents, paid_on, category_id
+            )

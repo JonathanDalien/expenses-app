@@ -27,6 +27,7 @@ class NewExpense(BaseModel):
         AfterValidator(validate_amount_range),
     ]
     paid_on: Annotated[date, AfterValidator(validate_payment_date)]
+    category_id: StrictInt
 
 
 class ExpenseCategoryResponse(BaseModel):

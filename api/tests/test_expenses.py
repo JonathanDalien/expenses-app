@@ -104,6 +104,7 @@ def test_paid_expense_can_be_created_and_retrieved_from_postgresql():
                 "name": "  Bahnticket  ",
                 "amount_cents": 1234,
                 "paid_on": "2020-12-01",
+                "category_id": 1,
             },
         )
         listed = client.get("/api/expenses")
@@ -113,8 +114,81 @@ def test_paid_expense_can_be_created_and_retrieved_from_postgresql():
     assert created.json()["amount_cents"] == 1234
     assert created.json()["paid_on"] == "2020-12-01"
     assert isinstance(created.json()["id"], int)
-    assert created.json()["category"] is None
+    assert created.json()["category"] == {"id": 1, "name": "Lebensmittel"}
     assert listed.json() == [created.json()]
+
+
+def test_created_expense_shows_its_category_for_a_new_client():
+    with TestClient(app) as client:
+        created = client.post(
+            "/api/expenses",
+            json={
+                "name": "Wocheneinkauf",
+                "amount_cents": 4580,
+                "paid_on": "2020-12-01",
+                "category_id": 2,
+            },
+        )
+    with TestClient(app) as fresh_client:
+        listed = fresh_client.get("/api/expenses").json()
+
+    assert created.status_code == 201
+    assert created.json()["category"] == {"id": 2, "name": "Wohnen"}
+    assert listed[0]["category"] == {"id": 2, "name": "Wohnen"}
+
+
+def test_missing_category_id_is_rejected_without_saving():
+    body = {"name": "Ticket", "amount_cents": 100, "paid_on": "2020-12-01"}
+    with TestClient(app) as client:
+        response = client.post("/api/expenses", json=body)
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "missing",
+                "loc": ["body", "category_id"],
+                "msg": "Field required",
+                "input": body,
+            }
+        ]
+    }
+    assert listed.json() == []
+
+
+def test_unknown_category_id_is_rejected_without_saving():
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/expenses",
+            json={
+                "name": "Ticket",
+                "amount_cents": 100,
+                "paid_on": "2020-12-01",
+                "category_id": 99,
+            },
+        )
+        listed = client.get("/api/expenses")
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert len(detail) == 1
+    assert detail[0]["loc"] == ["body", "category_id"]
+    assert detail[0]["type"] == "value_error"
+    assert "Kategorie" in detail[0]["msg"]
+    assert listed.json() == []
+
+
+def test_openapi_describes_the_required_category_id():
+    with TestClient(app) as client:
+        openapi = client.get("/openapi.json").json()
+
+    body = openapi["paths"]["/api/expenses"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    schema = openapi["components"]["schemas"][body["$ref"].rsplit("/", 1)[-1]]
+    assert "category_id" in schema["required"]
+    assert schema["properties"]["category_id"]["type"] == "integer"
 
 
 def test_openapi_describes_the_created_expense_response():
@@ -136,7 +210,12 @@ def test_blank_expense_name_is_rejected_without_saving():
     with TestClient(app) as client:
         response = client.post(
             "/api/expenses",
-            json={"name": "  ", "amount_cents": 1234, "paid_on": "2020-12-01"},
+            json={
+                "name": "  ",
+                "amount_cents": 1234,
+                "paid_on": "2020-12-01",
+                "category_id": 1,
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -149,7 +228,12 @@ def test_invalid_fields_keep_their_422_details_and_order():
     with TestClient(app) as client:
         response = client.post(
             "/api/expenses",
-            json={"name": "  ", "amount_cents": True, "paid_on": "2999-01-01"},
+            json={
+                "name": "  ",
+                "amount_cents": True,
+                "paid_on": "2999-01-01",
+                "category_id": 1,
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -183,7 +267,7 @@ def test_invalid_fields_keep_their_422_details_and_order():
 
 
 def test_missing_payment_date_preserves_its_422_detail():
-    body = {"name": "Ticket", "amount_cents": 1}
+    body = {"name": "Ticket", "amount_cents": 1, "category_id": 1}
     with TestClient(app) as client:
         response = client.post("/api/expenses", json=body)
 
@@ -209,6 +293,7 @@ def test_nonpositive_amount_is_rejected_without_saving(amount_cents):
                 "name": "Ticket",
                 "amount_cents": amount_cents,
                 "paid_on": "2020-12-01",
+                "category_id": 1,
             },
         )
         listed = client.get("/api/expenses")
@@ -227,6 +312,7 @@ def test_future_payment_date_is_rejected_without_saving():
                 "name": "Ticket",
                 "amount_cents": 1234,
                 "paid_on": tomorrow.isoformat(),
+                "category_id": 1,
             },
         )
         listed = client.get("/api/expenses")
@@ -248,11 +334,21 @@ def test_configured_timezone_defines_today(monkeypatch):
     with TestClient(app) as client:
         today = client.post(
             "/api/expenses",
-            json={"name": "Heute", "amount_cents": 1, "paid_on": "2026-01-02"},
+            json={
+                "name": "Heute",
+                "amount_cents": 1,
+                "paid_on": "2026-01-02",
+                "category_id": 1,
+            },
         )
         future = client.post(
             "/api/expenses",
-            json={"name": "Morgen", "amount_cents": 1, "paid_on": "2026-01-03"},
+            json={
+                "name": "Morgen",
+                "amount_cents": 1,
+                "paid_on": "2026-01-03",
+                "category_id": 1,
+            },
         )
 
     assert today.status_code == 201
@@ -270,7 +366,12 @@ def test_expenses_are_stable_in_payment_date_order_across_clients():
             assert (
                 client.post(
                     "/api/expenses",
-                    json={"name": name, "amount_cents": 100, "paid_on": paid_on},
+                    json={
+                        "name": name,
+                        "amount_cents": 100,
+                        "paid_on": paid_on,
+                        "category_id": 1,
+                    },
                 ).status_code
                 == 201
             )
@@ -302,7 +403,12 @@ def test_fractional_cent_amount_is_rejected():
     with TestClient(app) as client:
         response = client.post(
             "/api/expenses",
-            json={"name": "Ticket", "amount_cents": 12.34, "paid_on": "2020-12-01"},
+            json={
+                "name": "Ticket",
+                "amount_cents": 12.34,
+                "paid_on": "2020-12-01",
+                "category_id": 1,
+            },
         )
         listed = client.get("/api/expenses")
 
@@ -320,6 +426,7 @@ def test_amount_beyond_exact_browser_range_is_rejected_without_saving(amount_cen
                 "name": "Ticket",
                 "amount_cents": amount_cents,
                 "paid_on": "2020-12-01",
+                "category_id": 1,
             },
         )
         listed = client.get("/api/expenses")
@@ -337,6 +444,7 @@ def test_largest_exact_browser_amount_round_trips_unchanged():
                 "name": "Grenzwert",
                 "amount_cents": 2**53 - 1,
                 "paid_on": "2020-12-01",
+                "category_id": 1,
             },
         )
         listed = client.get("/api/expenses")
@@ -350,11 +458,21 @@ def test_deleted_expense_is_gone_for_a_new_client():
     with TestClient(app) as client:
         created = client.post(
             "/api/expenses",
-            json={"name": "Bahnticket", "amount_cents": 1234, "paid_on": "2020-12-01"},
+            json={
+                "name": "Bahnticket",
+                "amount_cents": 1234,
+                "paid_on": "2020-12-01",
+                "category_id": 1,
+            },
         ).json()
         retained = client.post(
             "/api/expenses",
-            json={"name": "Kaffee", "amount_cents": 100, "paid_on": "2020-12-02"},
+            json={
+                "name": "Kaffee",
+                "amount_cents": 100,
+                "paid_on": "2020-12-02",
+                "category_id": 1,
+            },
         ).json()
         response = client.delete(f"/api/expenses/{created['id']}")
 

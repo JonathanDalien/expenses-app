@@ -27,13 +27,20 @@ class ExpenseRepository:
         ).fetchall()
         return [_to_expense(row) for row in rows]
 
-    def create(self, name: str, amount_cents: int, paid_on: date) -> Expense:
+    def create(
+        self, name: str, amount_cents: int, paid_on: date, category_id: int
+    ) -> Expense:
         row = self.connection.execute(
-            """INSERT INTO expenses (name, amount_cents, paid_on)
-               VALUES (%s, %s, %s)
-               RETURNING id, name, amount_cents, paid_on, created_at,
-                         NULL::bigint, NULL::text""",
-            (name, amount_cents, paid_on),
+            """WITH inserted AS (
+                   INSERT INTO expenses (name, amount_cents, paid_on, category_id)
+                   VALUES (%s, %s, %s, %s)
+                   RETURNING id, name, amount_cents, paid_on, created_at, category_id
+               )
+               SELECT i.id, i.name, i.amount_cents, i.paid_on, i.created_at,
+                      c.id, c.name
+               FROM inserted i
+               LEFT JOIN categories c ON c.id = i.category_id""",
+            (name, amount_cents, paid_on, category_id),
         ).fetchone()
         if row is None:
             raise RuntimeError("Die neu angelegte Ausgabe konnte nicht gelesen werden.")

@@ -119,3 +119,25 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await expect(readyList).toBeVisible();
   await expect(row).toHaveCount(0);
 });
+
+test("speichert die Kategorie „Lebensmittel“ und zeigt sie nach dem Neuladen", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByLabel("Bezeichnung").fill("Wocheneinkauf Kategorie-Test");
+  await page.getByLabel("Betrag (€)").fill("45,80");
+  await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByLabel("Kategorie").selectOption({ label: "Lebensmittel" });
+  await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+
+  const row = page
+    .getByRole("list", { name: "Ausgabenliste" })
+    .getByRole("listitem")
+    .filter({ hasText: "Wocheneinkauf Kategorie-Test" });
+  await expect(row).toContainText("Lebensmittel");
+
+  await page.reload();
+  await expect(row).toContainText(/45,80\s*€/);
+  await expect(row).toContainText("Lebensmittel");
+  await expect(row).not.toContainText("Ohne Kategorie");
+});
