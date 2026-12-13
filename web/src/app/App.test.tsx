@@ -836,3 +836,68 @@ test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Au
   ).not.toBeInTheDocument();
   expect(screen.getByLabelText("Kategorie")).toBeDisabled();
 });
+
+test("hält den Löschdialog während des Löschens trotz Escape und Klick außerhalb offen", async () => {
+  let finishDelete!: (response: Response) => void;
+  const pendingDelete = new Promise<Response>((resolve) => {
+    finishDelete = resolve;
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json([
+        {
+          id: 1,
+          name: "Bahnticket",
+          amount_cents: 1234,
+          paid_on: "2020-12-01",
+        },
+      ]),
+    )
+    .mockReturnValueOnce(pendingDelete);
+  stubFetch(fetchMock);
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+
+  const dialog = screen.getByRole("dialog");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.pointerDown(document.body);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Wird gelöscht …" }),
+  ).toBeDisabled();
+
+  await act(async () => {
+    finishDelete(new Response(null, { status: 204 }));
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+});
+
+test("schließt den Löschdialog mit Escape, wenn kein Löschen läuft", async () => {
+  stubFetch(
+    vi.fn().mockResolvedValue(
+      Response.json([
+        {
+          id: 1,
+          name: "Bahnticket",
+          amount_cents: 1234,
+          paid_on: "2020-12-01",
+        },
+      ]),
+    ),
+  );
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+});
