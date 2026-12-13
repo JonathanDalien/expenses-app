@@ -13,17 +13,9 @@ export type Expense = {
   amount_cents: number;
   paid_on: string;
   created_at: string;
-  category: { id: number; name: string } | null;
 };
 
-export class ExpenseValidationError extends Error {
-  constructor(
-    message: string,
-    readonly field?: string,
-  ) {
-    super(message);
-  }
-}
+export class ExpenseValidationError extends Error {}
 
 export async function fetchExpenses(): Promise<Expense[]> {
   return apiRequestJson<Expense[]>("/expenses");
@@ -39,16 +31,11 @@ export async function createExpense(expense: NewExpense): Promise<Expense> {
   } catch (error) {
     if (error instanceof ApiError && error.response.status === 422) {
       const validation = (await error.response.json()) as {
-        detail?: { msg?: string; loc?: unknown[] }[];
+        detail?: { msg?: string }[];
       };
-      const first = validation.detail?.[0];
-      const message = first?.msg;
+      const message = validation.detail?.[0]?.msg;
       if (typeof message === "string") {
-        const field = first?.loc?.[first.loc.length - 1];
-        throw new ExpenseValidationError(
-          message.replace(/^Value error, /, ""),
-          typeof field === "string" ? field : undefined,
-        );
+        throw new ExpenseValidationError(message.replace(/^Value error, /, ""));
       }
     }
     throw error;

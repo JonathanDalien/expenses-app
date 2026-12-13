@@ -753,62 +753,6 @@ test("zeigt Ladehinweis und Fehler des Kategorienabrufs am Formular", async () =
   );
 });
 
-test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
-  const base = { amount_cents: 100, paid_on: "2020-12-01" };
-  stubFetch(
-    vi.fn().mockResolvedValue(
-      Response.json([
-        { ...base, id: 1, name: "Brot", category: categories[0] },
-        { ...base, id: 2, name: "Alt", category: null },
-      ]),
-    ),
-  );
-  render(<App />);
-
-  await screen.findByText("Brot");
-  const rows = screen.getAllByRole("listitem");
-  expect(rows[0]).toHaveTextContent("Lebensmittel");
-  expect(rows[1]).toHaveTextContent("Ohne Kategorie");
-});
-
-test("zeigt die Ablehnung der Kategorie durch den Server am Kategoriefeld", async () => {
-  stubFetch(
-    vi
-      .fn()
-      .mockResolvedValueOnce(Response.json([]))
-      .mockResolvedValueOnce(
-        Response.json(
-          {
-            detail: [
-              { loc: ["body", "category_id"], msg: "Kategorie ist unbekannt." },
-            ],
-          },
-          { status: 422 },
-        ),
-      ),
-  );
-  render(<App />);
-  await screen.findByText(
-    "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
-  );
-  await screen.findByRole("option", { name: "Sonstiges" });
-  fireEvent.change(screen.getByLabelText("Bezeichnung"), {
-    target: { value: "Ticket" },
-  });
-  fireEvent.change(screen.getByLabelText("Betrag (€)"), {
-    target: { value: "1,00" },
-  });
-  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
-    target: { value: "2020-12-01" },
-  });
-  selectCategory();
-  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
-
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "Kategorie ist unbekannt.",
-  );
-});
-
 test("zeigt den Ladezustand der Kategorien bis zur Antwort und aktiviert dann die Auswahl", async () => {
   const { pending, finish } = deferResponse();
   stubFetch(vi.fn().mockResolvedValue(Response.json([])), () => pending);

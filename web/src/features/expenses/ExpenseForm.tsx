@@ -70,13 +70,6 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
         setCategoryId("");
       });
     } catch (failure) {
-      if (
-        failure instanceof ExpenseValidationError &&
-        failure.field === "category_id"
-      ) {
-        setCategoryError(failure.message);
-        return;
-      }
       setError(
         failure instanceof ExpenseValidationError
           ? failure.message
