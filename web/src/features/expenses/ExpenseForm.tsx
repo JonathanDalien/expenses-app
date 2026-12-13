@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from "react";
 import type { CategoriesState } from "../categories";
+import { Alert } from "../../shared/ui/alert";
+import { Button } from "../../shared/ui/button";
+import { Input } from "../../shared/ui/input";
+import { Label } from "../../shared/ui/label";
+import { Select } from "../../shared/ui/select";
 import { parseAmount } from "./amount";
 import { ExpenseValidationError, type NewExpense } from "./api";
 
@@ -87,33 +92,33 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
 
   return (
     <>
-      <form onSubmit={submit} noValidate>
-        <label>
+      <form onSubmit={submit} noValidate className="grid gap-4">
+        <Label>
           Bezeichnung{" "}
-          <input
+          <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Betrag (€){" "}
-          <input
+          <Input
             inputMode="decimal"
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Zahlungsdatum{" "}
-          <input
+          <Input
             type="date"
             value={paidOn}
             onChange={(event) => setPaidOn(event.target.value)}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Kategorie{" "}
-          <select
+          <Select
             value={categoryId}
             disabled={categories.status !== "ready"}
             aria-describedby={categoryError ? "category-error" : undefined}
@@ -126,27 +131,33 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
                   {category.name}
                 </option>
               ))}
-          </select>
-        </label>
+          </Select>
+        </Label>
         {categories.status === "loading" && (
-          <span>Kategorien werden geladen …</span>
+          <p className="text-sm text-muted-foreground">
+            Kategorien werden geladen …
+          </p>
         )}
         {categories.status === "error" && (
-          <p role="alert">
+          <Alert role="alert" variant="destructive">
             Kategorien konnten nicht geladen werden. Bitte lade die Seite
             erneut.
-          </p>
+          </Alert>
         )}
         {categoryError && (
-          <p id="category-error" role="alert">
+          <Alert id="category-error" role="alert" variant="destructive">
             {categoryError}
-          </p>
+          </Alert>
         )}
-        <button type="submit" disabled={saving}>
+        <Button type="submit" disabled={saving} className="justify-self-start">
           {saving ? "Wird gespeichert …" : "Ausgabe anlegen"}
-        </button>
+        </Button>
       </form>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <Alert role="alert" variant="destructive" className="mt-4">
+          {error}
+        </Alert>
+      )}
     </>
   );
 }
