@@ -33,6 +33,7 @@ export function ExpenseList({ list, onSelectForDeletion }: Props) {
           <li key={expense.id}>
             <span>{expense.name}</span>
             <span>{formatAmount(expense.amount_cents)}</span>
+            <span>{expense.category?.name ?? "Ohne Kategorie"}</span>
             <time dateTime={expense.paid_on}>{expense.paid_on}</time>
             <button
               type="button"

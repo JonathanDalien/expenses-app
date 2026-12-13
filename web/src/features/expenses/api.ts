@@ -12,6 +12,7 @@ export type Expense = {
   name: string;
   amount_cents: number;
   paid_on: string;
+  category: { id: number; name: string } | null;
   created_at: string;
 };
 

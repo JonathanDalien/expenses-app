@@ -753,6 +753,24 @@ test("zeigt Ladehinweis und Fehler des Kategorienabrufs am Formular", async () =
   );
 });
 
+test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
+  const base = { amount_cents: 100, paid_on: "2020-12-01" };
+  stubFetch(
+    vi.fn().mockResolvedValue(
+      Response.json([
+        { ...base, id: 1, name: "Brot", category: categories[0] },
+        { ...base, id: 2, name: "Alt", category: null },
+      ]),
+    ),
+  );
+  render(<App />);
+
+  await screen.findByText("Brot");
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Lebensmittel");
+  expect(rows[1]).toHaveTextContent("Ohne Kategorie");
+});
+
 test("zeigt den Ladezustand der Kategorien bis zur Antwort und aktiviert dann die Auswahl", async () => {
   const { pending, finish } = deferResponse();
   stubFetch(vi.fn().mockResolvedValue(Response.json([])), () => pending);
