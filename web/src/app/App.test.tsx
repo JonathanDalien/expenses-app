@@ -403,6 +403,36 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
   ).toBeVisible();
 });
 
+test("zeigt die 422-Meldung zu category_id am Kategoriefeld", async () => {
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([]))
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            detail: [
+              {
+                loc: ["body", "category_id"],
+                msg: "Value error, Unbekannte Kategorie.",
+              },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+  );
+
+  render(<App />);
+  await submitTicket();
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Unbekannte Kategorie.");
+  expect(screen.getByLabelText("Kategorie")).toHaveAccessibleDescription(
+    "Unbekannte Kategorie.",
+  );
+});
+
 test.each([
   ["  ", "12,34", "2020-12-01", "Bezeichnung"],
   ["Ticket", "0", "2020-12-01", "positiven Betrag"],

@@ -70,6 +70,13 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
         setCategoryId("");
       });
     } catch (failure) {
+      if (
+        failure instanceof ExpenseValidationError &&
+        failure.field === "category_id"
+      ) {
+        setCategoryError(failure.message);
+        return;
+      }
       setError(
         failure instanceof ExpenseValidationError
           ? failure.message
@@ -109,6 +116,7 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
           <select
             value={categoryId}
             disabled={categories.status !== "ready"}
+            aria-describedby={categoryError ? "category-error" : undefined}
             onChange={(event) => setCategoryId(event.target.value)}
           >
             <option value="">Bitte wählen</option>
@@ -129,7 +137,11 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
             erneut.
           </p>
         )}
-        {categoryError && <p role="alert">{categoryError}</p>}
+        {categoryError && (
+          <p id="category-error" role="alert">
+            {categoryError}
+          </p>
+        )}
         <button type="submit" disabled={saving}>
           {saving ? "Wird gespeichert …" : "Ausgabe anlegen"}
         </button>
