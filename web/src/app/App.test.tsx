@@ -808,3 +808,37 @@ test("zeigt die Ablehnung der Kategorie durch den Server am Kategoriefeld", asyn
     "Kategorie ist unbekannt.",
   );
 });
+
+test("zeigt den Ladezustand der Kategorien bis zur Antwort und aktiviert dann die Auswahl", async () => {
+  const { pending, finish } = deferResponse();
+  stubFetch(vi.fn().mockResolvedValue(Response.json([])), () => pending);
+  render(<App />);
+
+  expect(screen.getByText("Kategorien werden geladen …")).toBeVisible();
+  expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+
+  await act(async () => {
+    finish(Response.json(categories));
+  });
+
+  await screen.findByRole("option", { name: "Sonstiges" });
+  expect(
+    screen.queryByText("Kategorien werden geladen …"),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Kategorie")).toBeEnabled();
+});
+
+test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Auswahl", async () => {
+  stubFetch(vi.fn().mockResolvedValue(Response.json([])), () =>
+    Response.json({ detail: "boom" }, { status: 500 }),
+  );
+  render(<App />);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Kategorien konnten nicht geladen werden",
+  );
+  expect(
+    screen.queryByText("Kategorien werden geladen …"),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+});
