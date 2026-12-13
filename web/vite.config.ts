@@ -1,6 +1,8 @@
+import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  plugins: [tailwindcss()],
   server: {
     proxy: {
       "/api": process.env.API_PROXY_TARGET || "http://127.0.0.1:8000",

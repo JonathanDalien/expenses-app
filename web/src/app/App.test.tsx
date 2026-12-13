@@ -217,8 +217,9 @@ test.each([
     expect(screen.getByText("Kaffee")).toBeVisible();
     expect(
       screen
-        .getAllByRole("listitem")
-        .map((row) => row.querySelector("span")?.textContent),
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.querySelector("td")?.textContent),
     ).toEqual(remove ? ["Kaffee"] : ["Kaffee", "Ticket"]);
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
@@ -346,7 +347,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
-  expect(screen.getByRole("listitem")).toHaveTextContent(/12,34\s*€/);
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent(/12,34\s*€/);
   expect(fetchMock).toHaveBeenCalledWith("/api/expenses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -565,9 +566,10 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
 
   await screen.findByText("Alt");
   expect(
-    Array.from(
-      screen.getByRole("list", { name: "Ausgabenliste" }).children,
-    ).map((row) => row.querySelector("span")?.textContent),
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.querySelector("td")?.textContent),
   ).toEqual(["Neu", "Alt"]);
 });
 
@@ -796,7 +798,7 @@ test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
   render(<App />);
 
   await screen.findByText("Brot");
-  const rows = screen.getAllByRole("listitem");
+  const rows = screen.getAllByRole("row").slice(1);
   expect(rows[0]).toHaveTextContent("Lebensmittel");
   expect(rows[1]).toHaveTextContent("Ohne Kategorie");
 });
@@ -833,4 +835,69 @@ test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Au
     screen.queryByText("Kategorien werden geladen …"),
   ).not.toBeInTheDocument();
   expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+});
+
+test("hält den Löschdialog während des Löschens trotz Escape und Klick außerhalb offen", async () => {
+  let finishDelete!: (response: Response) => void;
+  const pendingDelete = new Promise<Response>((resolve) => {
+    finishDelete = resolve;
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json([
+        {
+          id: 1,
+          name: "Bahnticket",
+          amount_cents: 1234,
+          paid_on: "2020-12-01",
+        },
+      ]),
+    )
+    .mockReturnValueOnce(pendingDelete);
+  stubFetch(fetchMock);
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+
+  const dialog = screen.getByRole("dialog");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  fireEvent.pointerDown(document.body);
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: "Wird gelöscht …" }),
+  ).toBeDisabled();
+
+  await act(async () => {
+    finishDelete(new Response(null, { status: 204 }));
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+});
+
+test("schließt den Löschdialog mit Escape, wenn kein Löschen läuft", async () => {
+  stubFetch(
+    vi.fn().mockResolvedValue(
+      Response.json([
+        {
+          id: 1,
+          name: "Bahnticket",
+          amount_cents: 1234,
+          paid_on: "2020-12-01",
+        },
+      ]),
+    ),
+  );
+  render(<App />);
+
+  await screen.findByText("Bahnticket");
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
 });

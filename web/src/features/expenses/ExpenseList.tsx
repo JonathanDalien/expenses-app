@@ -1,3 +1,16 @@
+import { Alert } from "../../shared/ui/alert";
+import { Badge } from "../../shared/ui/badge";
+import { Button } from "../../shared/ui/button";
+import { Card, CardContent, CardHeader } from "../../shared/ui/card";
+import { Skeleton } from "../../shared/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../../shared/ui/table";
 import { formatAmount } from "./amount";
 import type { Expense } from "./api";
 import type { ExpenseListState } from "./useExpenses";
@@ -8,17 +21,41 @@ type Props = {
 };
 
 export function ExpenseList({ list, onSelectForDeletion }: Props) {
-  if (list.status === "loading")
-    return <p role="status">Ausgaben werden geladen …</p>;
-  if (list.status === "error") {
+  if (list.status === "loading") {
     return (
-      <p role="alert">
-        Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.
-      </p>
+      <Card>
+        <CardContent className="grid gap-3 pt-6">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-4 w-full" />
+          <p role="status" className="text-sm text-muted-foreground">
+            Ausgaben werden geladen …
+          </p>
+        </CardContent>
+      </Card>
     );
   }
-  if (list.expenses.length === 0)
-    return <p>Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.</p>;
+  if (list.status === "error") {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <Alert variant="destructive" role="alert">
+            Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.
+          </Alert>
+        </CardContent>
+      </Card>
+    );
+  }
+  if (list.expenses.length === 0) {
+    return (
+      <Card>
+        <CardContent className="pt-6">
+          <Alert>
+            Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.
+          </Alert>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const totalCents = list.expenses.reduce(
     (sum, expense) => sum + BigInt(expense.amount_cents),
@@ -26,25 +63,51 @@ export function ExpenseList({ list, onSelectForDeletion }: Props) {
   );
 
   return (
-    <>
-      <p>{`Gesamt: ${formatAmount(totalCents)}`}</p>
-      <ul aria-label="Ausgabenliste">
-        {list.expenses.map((expense) => (
-          <li key={expense.id}>
-            <span>{expense.name}</span>
-            <span>{formatAmount(expense.amount_cents)}</span>
-            <span>{expense.category?.name ?? "Ohne Kategorie"}</span>
-            <time dateTime={expense.paid_on}>{expense.paid_on}</time>
-            <button
-              type="button"
-              aria-label={`${expense.name} löschen`}
-              onClick={() => onSelectForDeletion(expense)}
-            >
-              Löschen
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
+    <Card>
+      <CardHeader>
+        <p className="text-lg font-semibold">{`Gesamt: ${formatAmount(totalCents)}`}</p>
+      </CardHeader>
+      <CardContent>
+        <Table aria-label="Ausgabenliste">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Bezeichnung</TableHead>
+              <TableHead className="text-right">Betrag</TableHead>
+              <TableHead>Kategorie</TableHead>
+              <TableHead>Datum</TableHead>
+              <TableHead>
+                <span className="sr-only">Aktionen</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {list.expenses.map((expense) => (
+              <TableRow key={expense.id}>
+                <TableCell>{expense.name}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatAmount(expense.amount_cents)}
+                </TableCell>
+                <TableCell>
+                  <Badge>{expense.category?.name ?? "Ohne Kategorie"}</Badge>
+                </TableCell>
+                <TableCell>
+                  <time dateTime={expense.paid_on}>{expense.paid_on}</time>
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button
+                    type="button"
+                    className="h-8 px-3"
+                    aria-label={`${expense.name} löschen`}
+                    onClick={() => onSelectForDeletion(expense)}
+                  >
+                    Löschen
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }

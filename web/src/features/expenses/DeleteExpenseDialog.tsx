@@ -1,4 +1,13 @@
 import { useState } from "react";
+import { Alert } from "../../shared/ui/alert";
+import { Button } from "../../shared/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "../../shared/ui/dialog";
 import type { Expense } from "./api";
 
 type Props = {
@@ -26,24 +35,50 @@ export function DeleteExpenseDialog({ expense, onClose, onDelete }: Props) {
     }
   }
 
+  function preventWhileDeleting(event: Event) {
+    if (deleting) event.preventDefault();
+  }
+
   return (
-    <div className="dialog-backdrop">
-      <div
-        className="delete-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-title"
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !deleting) onClose();
+      }}
+    >
+      <DialogContent
+        onEscapeKeyDown={preventWhileDeleting}
+        onPointerDownOutside={preventWhileDeleting}
+        onInteractOutside={preventWhileDeleting}
       >
-        <h2 id="delete-title">Ausgabe „{expense.name}“ löschen?</h2>
-        <p>Diese Ausgabe wird dauerhaft gelöscht.</p>
-        {error && <p role="alert">{error}</p>}
-        <button type="button" disabled={deleting} onClick={onClose}>
-          Abbrechen
-        </button>
-        <button type="button" disabled={deleting} onClick={confirmDeletion}>
-          {deleting ? "Wird gelöscht …" : "Endgültig löschen"}
-        </button>
-      </div>
-    </div>
+        <DialogTitle>Ausgabe „{expense.name}“ löschen?</DialogTitle>
+        <DialogDescription>
+          Diese Ausgabe wird dauerhaft gelöscht.
+        </DialogDescription>
+        {error && (
+          <Alert variant="destructive" role="alert">
+            {error}
+          </Alert>
+        )}
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="default"
+            disabled={deleting}
+            onClick={onClose}
+          >
+            Abbrechen
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={deleting}
+            onClick={confirmDeletion}
+          >
+            {deleting ? "Wird gelöscht …" : "Endgültig löschen"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

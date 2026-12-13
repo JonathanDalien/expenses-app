@@ -7,6 +7,8 @@ import {
   useExpenses,
   type Expense,
 } from "../features/expenses";
+import { Alert } from "../shared/ui/alert";
+import { Card, CardContent } from "../shared/ui/card";
 
 export function ExpensesPage() {
   const { list, listWarning, saving, saveExpense, removeExpense } =
@@ -15,14 +17,23 @@ export function ExpensesPage() {
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
 
   return (
-    <main>
-      <h1>Ausgaben</h1>
-      <ExpenseForm
-        categories={categories}
-        saving={saving}
-        onSave={saveExpense}
-      />
-      {listWarning && <p role="alert">{listWarning}</p>}
+    <main className="mx-auto grid w-full max-w-3xl gap-6 px-4 py-10">
+      <header className="grid gap-1">
+        <h1 className="text-3xl font-bold tracking-tight">Ausgaben</h1>
+        <p className="text-muted-foreground">
+          Erfasse deine Ausgaben und behalte den Überblick.
+        </p>
+      </header>
+      <Card>
+        <CardContent className="pt-6">
+          <ExpenseForm
+            categories={categories}
+            saving={saving}
+            onSave={saveExpense}
+          />
+        </CardContent>
+      </Card>
+      {listWarning && <Alert role="alert">{listWarning}</Alert>}
       <ExpenseList list={list} onSelectForDeletion={setDeleteTarget} />
       <footer>Expenses</footer>
       {deleteTarget && (
