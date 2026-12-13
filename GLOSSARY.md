@@ -9,3 +9,11 @@ Eine einzelne, bereits erfolgte persönliche Zahlung. Sie hat einen positiven Be
 
 **Zahlungsdatum**:
 Der Kalendertag, an dem eine **Ausgabe** bezahlt wurde.
+
+**Kategorie**:
+Eine fest vorgegebene, benannte Gruppe, der eine **Ausgabe** höchstens einmal zugeordnet ist: Lebensmittel, Wohnen, Mobilität, Freizeit, Gesundheit oder Sonstiges. Neu erfasste **Ausgaben** haben stets eine Kategorie.
+_Avoid_: Tag, Label, Typ
+
+**Ohne Kategorie**:
+Der Zustand einer **Ausgabe**, die vor Einführung der **Kategorien** erfasst wurde und keiner **Kategorie** zugeordnet ist.
+_Avoid_: Unkategorisiert, Keine, Leer

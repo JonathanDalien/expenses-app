@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCategories } from "../features/categories";
 import {
   DeleteExpenseDialog,
   ExpenseForm,
@@ -10,12 +11,17 @@ import {
 export function ExpensesPage() {
   const { list, listWarning, saving, saveExpense, removeExpense } =
     useExpenses();
+  const categories = useCategories();
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
 
   return (
     <main>
       <h1>Ausgaben</h1>
-      <ExpenseForm saving={saving} onSave={saveExpense} />
+      <ExpenseForm
+        categories={categories}
+        saving={saving}
+        onSave={saveExpense}
+      />
       {listWarning && <p role="alert">{listWarning}</p>}
       <ExpenseList list={list} onSelectForDeletion={setDeleteTarget} />
       <footer>Expenses</footer>
