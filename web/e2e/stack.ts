@@ -4,14 +4,18 @@ import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
-const projectName = `expenses-e2e-${createHash("sha256").update(repositoryRoot).digest("hex").slice(0, 8)}`;
+const projectName =
+  process.env.COMPOSE_PROJECT_NAME ||
+  `expenses-e2e-${createHash("sha256").update(repositoryRoot).digest("hex").slice(0, 8)}`;
+const apiPort = process.env.API_PORT || "18000";
+const webPort = process.env.WEB_PORT || "15173";
 
-export const baseURL = "http://127.0.0.1:15173";
+export const baseURL = `http://127.0.0.1:${webPort}`;
 
 export function compose(args: string[]) {
   execFileSync("docker", ["compose", "--project-name", projectName, ...args], {
     cwd: repositoryRoot,
-    env: { ...process.env, API_PORT: "18000", WEB_PORT: "15173" },
+    env: { ...process.env, API_PORT: apiPort, WEB_PORT: webPort },
     stdio: "inherit",
   });
 }

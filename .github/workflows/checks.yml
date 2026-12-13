@@ -27,7 +27,7 @@ jobs:
         run: python -m mypy
       - name: API import boundaries
         run: python quality/check_architecture.py
-      - name: Prove API architecture rules
+      - name: Check migration numbers and prove API architecture rules
         run: python -m pytest -q quality
 
   pytest:
