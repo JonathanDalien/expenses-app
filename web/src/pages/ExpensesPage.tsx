@@ -7,6 +7,7 @@ import {
   useExpenses,
   type Expense,
 } from "../features/expenses";
+import { Alert } from "../shared/ui/alert";
 import { Card, CardContent } from "../shared/ui/card";
 
 export function ExpensesPage() {
@@ -32,7 +33,7 @@ export function ExpensesPage() {
           />
         </CardContent>
       </Card>
-      {listWarning && <p role="alert">{listWarning}</p>}
+      {listWarning && <Alert role="alert">{listWarning}</Alert>}
       <ExpenseList list={list} onSelectForDeletion={setDeleteTarget} />
       <footer>Expenses</footer>
       {deleteTarget && (

@@ -27,8 +27,8 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
-    .getByRole("list", { name: "Ausgabenliste" })
-    .getByRole("listitem")
+    .getByRole("table", { name: "Ausgabenliste" })
+    .getByRole("row")
     .filter({ hasText: "Bahnticket" });
   await expect(row).toContainText(/12,34\s*€/);
   await expect(row).toContainText("2020-12-01");
@@ -39,7 +39,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(
-    page.getByRole("listitem").filter({ hasText: "Kaffee" }),
+    page.getByRole("row").filter({ hasText: "Kaffee" }),
   ).toBeVisible();
 
   await page.getByLabel("Bezeichnung").fill("Brot");
@@ -47,12 +47,10 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Zahlungsdatum").fill("2020-12-02");
   await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
-  await expect(
-    page.getByRole("listitem").filter({ hasText: "Brot" }),
-  ).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "Brot" })).toBeVisible();
   const names = page
-    .getByRole("list", { name: "Ausgabenliste" })
-    .locator("li span:first-child");
+    .getByRole("table", { name: "Ausgabenliste" })
+    .locator("tbody tr td:first-child");
   await expect(names).toHaveText(["Brot", "Kaffee", "Bahnticket"]);
 
   await page.getByLabel("Bezeichnung").fill("Zukunft");
@@ -88,8 +86,8 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
-    .getByRole("list", { name: "Ausgabenliste" })
-    .getByRole("listitem")
+    .getByRole("table", { name: "Ausgabenliste" })
+    .getByRole("row")
     .filter({ hasText: "Löschtest Beleg" });
   await expect(row).toContainText(/12,34\s*€/);
   await row.getByRole("button", { name: "Löschtest Beleg löschen" }).click();
@@ -105,7 +103,7 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await expect(row).toHaveCount(0);
 
   const readyList = page
-    .getByRole("list", { name: "Ausgabenliste" })
+    .getByRole("table", { name: "Ausgabenliste" })
     .or(
       page.getByText(
         "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
@@ -131,8 +129,8 @@ test("speichert die Kategorie „Lebensmittel“ und zeigt sie nach dem Neuladen
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
-    .getByRole("list", { name: "Ausgabenliste" })
-    .getByRole("listitem")
+    .getByRole("table", { name: "Ausgabenliste" })
+    .getByRole("row")
     .filter({ hasText: "Wocheneinkauf Kategorie-Test" });
   await expect(row).toContainText("Lebensmittel");
 

@@ -217,8 +217,9 @@ test.each([
     expect(screen.getByText("Kaffee")).toBeVisible();
     expect(
       screen
-        .getAllByRole("listitem")
-        .map((row) => row.querySelector("span")?.textContent),
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => row.querySelector("td")?.textContent),
     ).toEqual(remove ? ["Kaffee"] : ["Kaffee", "Ticket"]);
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
@@ -346,7 +347,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
-  expect(screen.getByRole("listitem")).toHaveTextContent(/12,34\s*€/);
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent(/12,34\s*€/);
   expect(fetchMock).toHaveBeenCalledWith("/api/expenses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -565,9 +566,10 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
 
   await screen.findByText("Alt");
   expect(
-    Array.from(
-      screen.getByRole("list", { name: "Ausgabenliste" }).children,
-    ).map((row) => row.querySelector("span")?.textContent),
+    screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.querySelector("td")?.textContent),
   ).toEqual(["Neu", "Alt"]);
 });
 
@@ -796,7 +798,7 @@ test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
   render(<App />);
 
   await screen.findByText("Brot");
-  const rows = screen.getAllByRole("listitem");
+  const rows = screen.getAllByRole("row").slice(1);
   expect(rows[0]).toHaveTextContent("Lebensmittel");
   expect(rows[1]).toHaveTextContent("Ohne Kategorie");
 });
