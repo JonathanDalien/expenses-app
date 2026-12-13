@@ -2,9 +2,13 @@
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-project="expenses-startup-${RANDOM}-$$"
+project="${COMPOSE_PROJECT_NAME:-expenses-startup-${RANDOM}-$$}"
 export API_PORT="${API_PORT:-28000}"
-trap 'docker compose -p "$project" down -v' EXIT
+cleanup() {
+  docker compose -p "$project" down -v --remove-orphans
+}
+trap cleanup EXIT
+cleanup
 
 docker compose -p "$project" up --build -d api
 if ! result=$(curl --fail --silent --show-error --retry 20 --retry-all-errors \

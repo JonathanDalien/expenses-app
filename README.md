@@ -30,9 +30,11 @@ Mit `docker compose down` werden die Container gestoppt und die gespeicherten Da
 
 CI führt dieselben Prüfungen bei Pull Requests und Änderungen an `main` aus. Die Modulgrenzen stehen in [ARCHITECTURE.md](ARCHITECTURE.md).
 
+Für parallele Docker-Prüfungen braucht jeder Aufruf einen eigenen `COMPOSE_PROJECT_NAME`. API-Start und Browsertests brauchen zusätzlich getrennte Hostports.
+
 ### API-Format, Lint, Typen und Architektur
 
-Mit Python 3.12 aus dem Repository starten. Die statischen Prüfungen und Import-Prüfbeispiele benötigen keine Datenbank.
+Mit Python 3.12 aus dem Repository starten. Die statischen Prüfungen benötigen keine Datenbank. Die Qualitätssuite prüft die Importregeln und meldet doppelte Nummern in `api/app/migrations`.
 
 ```sh
 cd api
@@ -50,20 +52,21 @@ python -m pytest -q quality
 
 ### HTTP-Tests mit PostgreSQL
 
-Im Repository ausführen. Die HTTP-Tests migrieren und leeren die separate Datenbank `expenses_test` in einem eigenen Compose-Projekt.
+Im Repository ausführen. Die HTTP-Tests migrieren und leeren die separate Datenbank `expenses_test` in einem eigenen Compose-Projekt. `COMPOSE_PROJECT_NAME` wählt das Projekt. PostgreSQL ist nur innerhalb des Compose-Netzes erreichbar.
 
 ```sh
-docker compose -p expenses-http-check up -d --wait db
-docker compose -p expenses-http-check run --build --rm --no-deps \
+project="${COMPOSE_PROJECT_NAME:-expenses-http-check}"
+docker compose -p "$project" up -d --wait db
+docker compose -p "$project" run --build --rm --no-deps \
   -e DATABASE_URL=postgresql://expenses:expenses@db:5432/expenses_test \
   -e TEST_DATABASE_URL=postgresql://expenses:expenses@db:5432/expenses_test \
   api python -m pytest -q
-docker compose -p expenses-http-check down -v
+docker compose -p "$project" down -v
 ```
 
 ### Backend-Start
 
-`./scripts/check-api-start.sh` startet im Repository die API mit PostgreSQL und Migrationen. Der Aufruf prüft `GET /api/expenses` auf HTTP 200 mit leerer Liste und räumt sein Compose-Projekt samt Test-Volume auf. Der Prüfport ist standardmäßig 28000 und lässt sich mit `API_PORT` ändern.
+`./scripts/check-api-start.sh` startet im Repository die API mit PostgreSQL und Migrationen. Der Aufruf prüft `GET /api/expenses` auf HTTP 200 mit leerer Liste und räumt sein Compose-Projekt samt Test-Volume auf. Der Prüfport ist standardmäßig 28000 und lässt sich mit `API_PORT` ändern. Mit `COMPOSE_PROJECT_NAME` lässt sich ein eigener Projektname vorgeben. Ohne Vorgabe erzeugt das Skript für jeden Aufruf einen Namen.
 
 ### Web-Format, Lint, Typen, Architektur, Tests und Build
 
@@ -85,7 +88,7 @@ npm run build
 
 ### Browsertests
 
-Playwright startet einen eigenen Compose-Stack auf den Ports 15173 (Web) und 18000 (API). Beide Ports müssen frei sein. Das Test-Volume wird vor und nach jedem Lauf entfernt. Die Tests prüfen leere Liste, persistente Anlage, Abbruch und bestätigte Löschung, einschließlich eines Neustarts von PostgreSQL und API.
+Playwright startet einen eigenen Compose-Stack auf den Ports 15173 (Web) und 18000 (API). Beide Ports müssen frei sein. `WEB_PORT` und `API_PORT` überschreiben die Standardports. `COMPOSE_PROJECT_NAME` wählt das Projekt. Ohne Vorgabe leitet Playwright den Projektnamen aus dem Repository-Pfad ab. Das Test-Volume wird vor und nach jedem Lauf entfernt. Die Tests prüfen leere Liste, persistente Anlage, Abbruch und bestätigte Löschung, einschließlich eines Neustarts von PostgreSQL und API.
 
 ```sh
 cd web
