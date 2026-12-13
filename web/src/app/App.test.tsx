@@ -14,7 +14,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function submitTicket() {
+const categories = [
+  { id: 1, name: "Lebensmittel" },
+  { id: 2, name: "Wohnen" },
+  { id: 3, name: "Mobilität" },
+  { id: 4, name: "Freizeit" },
+  { id: 5, name: "Gesundheit" },
+  { id: 6, name: "Sonstiges" },
+];
+
+type FetchLike = (...args: Parameters<typeof fetch>) => unknown;
+
+function stubFetch(expenseFetch: FetchLike, categoryResponse?: () => unknown) {
+  const routed = vi.fn((...args: Parameters<typeof fetch>) =>
+    args[0] === "/api/categories"
+      ? (categoryResponse?.() ?? Response.json(categories))
+      : expenseFetch(...args),
+  );
+  vi.stubGlobal("fetch", routed);
+  return routed;
+}
+
+function selectCategory(name = "Mobilität") {
+  fireEvent.change(screen.getByLabelText("Kategorie"), {
+    target: { value: String(categories.find((c) => c.name === name)?.id) },
+  });
+}
+
+async function submitTicket() {
+  await screen.findByRole("option", { name: "Mobilität" });
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -24,6 +52,8 @@ function submitTicket() {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
+  selectCategory();
+  selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 }
 
@@ -36,10 +66,7 @@ function deferResponse() {
 }
 
 test("zeigt eine verständliche leere Ausgabenliste", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue({ ok: true, json: async () => [] }),
-  );
+  stubFetch(vi.fn().mockResolvedValue({ ok: true, json: async () => [] }));
 
   render(<App />);
 
@@ -58,7 +85,7 @@ test("zeigt eine verständliche leere Ausgabenliste", async () => {
 });
 
 test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  stubFetch(vi.fn().mockRejectedValue(new Error("offline")));
 
   render(<App />);
 
@@ -81,8 +108,7 @@ test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
     paid_on: "2020-12-01",
   };
   const coffee = { ...ticket, id: 2, name: "Ticket", amount_cents: 300 };
-  vi.stubGlobal(
-    "fetch",
+  stubFetch(
     vi
       .fn()
       .mockResolvedValueOnce(Response.json([ticket]))
@@ -94,7 +120,7 @@ test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
   render(<App />);
 
   expect(await screen.findByText("Gesamt: 12,34 €")).toBeVisible();
-  submitTicket();
+  await submitTicket();
   expect(await screen.findByText("Gesamt: 15,34 €")).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
@@ -123,11 +149,11 @@ test("zeigt eine erfolgreich angelegte Ausgabe nach einem anfänglichen Ladefehl
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce({ ok: true, json: async () => created })
     .mockResolvedValueOnce({ ok: true, json: async () => [created] });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
 
   await screen.findByText(/Ausgaben konnten nicht geladen werden/);
-  submitTicket();
+  await submitTicket();
 
   expect(await screen.findByText("Ticket")).toBeVisible();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
@@ -150,8 +176,7 @@ test.each([
       created_at: "2020-12-03T10:00:00+00:00",
     };
     const initialLoad = deferResponse();
-    vi.stubGlobal(
-      "fetch",
+    stubFetch(
       vi
         .fn()
         .mockReturnValueOnce(initialLoad.pending)
@@ -164,7 +189,7 @@ test.each([
     expect(screen.getByRole("status")).toHaveTextContent(
       "Ausgaben werden geladen",
     );
-    submitTicket();
+    await submitTicket();
 
     expect(await screen.findByText("Ticket")).toBeVisible();
     if (remove) {
@@ -211,8 +236,7 @@ test("behält die neuere Liste, wenn der erste Abruf später eintrifft", async (
     created_at: "2020-12-03T10:00:00+00:00",
   };
   const initialLoad = deferResponse();
-  vi.stubGlobal(
-    "fetch",
+  stubFetch(
     vi
       .fn()
       .mockReturnValueOnce(initialLoad.pending)
@@ -220,7 +244,7 @@ test("behält die neuere Liste, wenn der erste Abruf später eintrifft", async (
       .mockResolvedValueOnce(Response.json([created])),
   );
   render(<App />);
-  submitTicket();
+  await submitTicket();
 
   expect(await screen.findByText("Ticket")).toBeVisible();
   const stale = { ...created, id: 2, name: "Kaffee" };
@@ -252,9 +276,9 @@ test.each([
     .mockResolvedValueOnce(Response.json(created, { status: 201 }))
     .mockReturnValueOnce(refresh.pending)
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
-  submitTicket();
+  await submitTicket();
   await waitFor(() =>
     expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/expenses"),
   );
@@ -303,7 +327,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
         },
       ],
     });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
 
   render(<App />);
   await screen.findByText(
@@ -318,6 +342,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
+  selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
@@ -329,6 +354,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
       name: "Bahnticket",
       amount_cents: 1234,
       paid_on: "2020-12-01",
+      category_id: 3,
     }),
   });
 });
@@ -349,7 +375,7 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
         ],
       }),
     });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
 
   render(<App />);
   await screen.findByText(
@@ -364,6 +390,7 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2099-01-01" },
   });
+  selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -389,7 +416,7 @@ test.each([
     const fetchMock = vi
       .fn()
       .mockResolvedValue({ ok: true, json: async () => [] });
-    vi.stubGlobal("fetch", fetchMock);
+    stubFetch(fetchMock);
     render(<App />);
     await screen.findByText(
       "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
@@ -404,6 +431,8 @@ test.each([
     fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
       target: { value: paidOn },
     });
+    selectCategory();
+    selectCategory();
     fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(message);
@@ -416,7 +445,7 @@ test("meldet einen fehlgeschlagenen Speicherversuch", async () => {
     .fn()
     .mockResolvedValueOnce({ ok: true, json: async () => [] })
     .mockRejectedValueOnce(new Error("offline"));
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
   await screen.findByText(
     "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
@@ -431,6 +460,7 @@ test("meldet einen fehlgeschlagenen Speicherversuch", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
+  selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -487,7 +517,7 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
         },
       ],
     });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
   await screen.findByText("Neu");
 
@@ -500,6 +530,7 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
+  selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   await screen.findByText("Alt");
@@ -522,7 +553,7 @@ test("zeigt die betroffene Ausgabe und erhält sie beim Abbrechen", async () => 
       },
     ],
   });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
 
   await screen.findByText("Bahnticket");
@@ -551,7 +582,7 @@ test("löscht nach Bestätigung nur die gewählte Ausgabe", async () => {
       ],
     })
     .mockResolvedValueOnce({ ok: true, status: 204 });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
 
   await screen.findByText("Bahnticket");
@@ -586,7 +617,7 @@ test("behält eine bestätigte Löschung bei einem überlappenden Listenabruf be
     .mockResolvedValueOnce(Response.json(coffee, { status: 201 }))
     .mockReturnValueOnce(refresh)
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
 
   await screen.findByText("Bahnticket");
@@ -599,6 +630,7 @@ test("behält eine bestätigte Löschung bei einem überlappenden Listenabruf be
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
+  selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/expenses"),
@@ -636,7 +668,7 @@ test("erhält die Ausgabe bei einem Löschfehler und ermöglicht den erneuten Ve
     })
     .mockResolvedValueOnce({ ok: false, status: 500 })
     .mockResolvedValueOnce({ ok: true, status: 204 });
-  vi.stubGlobal("fetch", fetchMock);
+  stubFetch(fetchMock);
   render(<App />);
 
   await screen.findByText("Bahnticket");
@@ -661,4 +693,118 @@ test("erhält die Ausgabe bei einem Löschfehler und ermöglicht den erneuten Ve
     ),
   ).toBeVisible();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("bietet die sechs Kategorien in gelieferter Reihenfolge an", async () => {
+  stubFetch(vi.fn().mockResolvedValue(Response.json([])));
+  render(<App />);
+
+  await screen.findByRole("option", { name: "Sonstiges" });
+
+  expect(
+    screen
+      .getAllByRole("option")
+      .map((option) => option.textContent)
+      .slice(1),
+  ).toEqual([
+    "Lebensmittel",
+    "Wohnen",
+    "Mobilität",
+    "Freizeit",
+    "Gesundheit",
+    "Sonstiges",
+  ]);
+});
+
+test("verlangt eine Kategorie und sendet ohne Auswahl keine Speicheranfrage", async () => {
+  const expenseFetch = vi.fn().mockResolvedValue(Response.json([]));
+  stubFetch(expenseFetch);
+  render(<App />);
+  await screen.findByText(
+    "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+  );
+  await screen.findByRole("option", { name: "Sonstiges" });
+  fireEvent.change(screen.getByLabelText("Bezeichnung"), {
+    target: { value: "Ticket" },
+  });
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), {
+    target: { value: "1,00" },
+  });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
+    target: { value: "2020-12-01" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
+
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Bitte eine Kategorie auswählen.",
+  );
+  expect(expenseFetch).toHaveBeenCalledTimes(1);
+});
+
+test("zeigt Ladehinweis und Fehler des Kategorienabrufs am Formular", async () => {
+  stubFetch(vi.fn().mockResolvedValue(Response.json([])), () =>
+    Promise.reject(new Error("offline")),
+  );
+  render(<App />);
+
+  expect(screen.getByText("Kategorien werden geladen …")).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Kategorien konnten nicht geladen werden",
+  );
+});
+
+test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
+  const base = { amount_cents: 100, paid_on: "2020-12-01" };
+  stubFetch(
+    vi.fn().mockResolvedValue(
+      Response.json([
+        { ...base, id: 1, name: "Brot", category: categories[0] },
+        { ...base, id: 2, name: "Alt", category: null },
+      ]),
+    ),
+  );
+  render(<App />);
+
+  await screen.findByText("Brot");
+  const rows = screen.getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Lebensmittel");
+  expect(rows[1]).toHaveTextContent("Ohne Kategorie");
+});
+
+test("zeigt die Ablehnung der Kategorie durch den Server am Kategoriefeld", async () => {
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([]))
+      .mockResolvedValueOnce(
+        Response.json(
+          {
+            detail: [
+              { loc: ["body", "category_id"], msg: "Kategorie ist unbekannt." },
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+  );
+  render(<App />);
+  await screen.findByText(
+    "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+  );
+  await screen.findByRole("option", { name: "Sonstiges" });
+  fireEvent.change(screen.getByLabelText("Bezeichnung"), {
+    target: { value: "Ticket" },
+  });
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), {
+    target: { value: "1,00" },
+  });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
+    target: { value: "2020-12-01" },
+  });
+  selectCategory();
+  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Kategorie ist unbekannt.",
+  );
 });

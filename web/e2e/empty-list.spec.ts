@@ -23,6 +23,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("  Bahnticket  ");
   await page.getByLabel("Betrag (€)").fill("12,34");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -35,6 +36,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Kaffee");
   await page.getByLabel("Betrag (€)").fill("1,00");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(
     page.getByRole("listitem").filter({ hasText: "Kaffee" }),
@@ -43,6 +45,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Brot");
   await page.getByLabel("Betrag (€)").fill("2,00");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-02");
+  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(
     page.getByRole("listitem").filter({ hasText: "Brot" }),
@@ -55,6 +58,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Zukunft");
   await page.getByLabel("Betrag (€)").fill("1,00");
   await page.getByLabel("Zahlungsdatum").fill("2999-01-01");
+  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Zahlungsdatum darf nicht in der Zukunft liegen",
@@ -80,6 +84,7 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await page.getByLabel("Bezeichnung").fill("Löschtest Beleg");
   await page.getByLabel("Betrag (€)").fill("12,34");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
