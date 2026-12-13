@@ -1,9 +1,10 @@
 from datetime import date
+from typing import Any
 
 from psycopg import Connection
-from psycopg.rows import TupleRow, class_row
+from psycopg.rows import TupleRow
 
-from .models import Expense
+from .models import Expense, ExpenseCategory
 
 
 class ExpenseRepository:
@@ -17,23 +18,35 @@ class ExpenseRepository:
         return deleted is not None
 
     def list(self) -> list[Expense]:
-        with self.connection.cursor(row_factory=class_row(Expense)) as cursor:
-            cursor.execute(
-                """SELECT id, name, amount_cents, paid_on, created_at
-                   FROM expenses
-                   ORDER BY paid_on DESC, created_at DESC, id DESC"""
-            )
-            return cursor.fetchall()
+        rows = self.connection.execute(
+            """SELECT e.id, e.name, e.amount_cents, e.paid_on, e.created_at,
+                      c.id, c.name
+               FROM expenses e
+               LEFT JOIN categories c ON c.id = e.category_id
+               ORDER BY e.paid_on DESC, e.created_at DESC, e.id DESC"""
+        ).fetchall()
+        return [_to_expense(row) for row in rows]
 
     def create(self, name: str, amount_cents: int, paid_on: date) -> Expense:
-        with self.connection.cursor(row_factory=class_row(Expense)) as cursor:
-            cursor.execute(
-                """INSERT INTO expenses (name, amount_cents, paid_on)
-                   VALUES (%s, %s, %s)
-                   RETURNING id, name, amount_cents, paid_on, created_at""",
-                (name, amount_cents, paid_on),
-            )
-            expense = cursor.fetchone()
-        if expense is None:
+        row = self.connection.execute(
+            """INSERT INTO expenses (name, amount_cents, paid_on)
+               VALUES (%s, %s, %s)
+               RETURNING id, name, amount_cents, paid_on, created_at,
+                         NULL::bigint, NULL::text""",
+            (name, amount_cents, paid_on),
+        ).fetchone()
+        if row is None:
             raise RuntimeError("Die neu angelegte Ausgabe konnte nicht gelesen werden.")
-        return expense
+        return _to_expense(row)
+
+
+def _to_expense(row: tuple[Any, ...]) -> Expense:
+    category = None if row[5] is None else ExpenseCategory(id=row[5], name=row[6])
+    return Expense(
+        id=row[0],
+        name=row[1],
+        amount_cents=row[2],
+        paid_on=row[3],
+        created_at=row[4],
+        category=category,
+    )

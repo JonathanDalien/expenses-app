@@ -29,6 +29,11 @@ class NewExpense(BaseModel):
     paid_on: Annotated[date, AfterValidator(validate_payment_date)]
 
 
+class ExpenseCategoryResponse(BaseModel):
+    id: int
+    name: str
+
+
 class ExpenseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -37,6 +42,7 @@ class ExpenseResponse(BaseModel):
     amount_cents: int
     paid_on: date
     created_at: datetime = Field(json_schema_extra={"format": "date-time"})
+    category: ExpenseCategoryResponse | None
 
     @field_serializer("created_at", when_used="json")
     def serialize_created_at(self, value: datetime) -> str:
