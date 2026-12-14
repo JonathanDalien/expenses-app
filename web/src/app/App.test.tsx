@@ -727,7 +727,7 @@ test("erhält die Ausgabe bei einem Löschfehler und ermöglicht den erneuten Ve
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
-test("bietet die sechs Kategorien in gelieferter Reihenfolge an", async () => {
+test("bietet die sechs Kategorien alphabetisch an", async () => {
   stubFetch(vi.fn().mockResolvedValue(Response.json([])));
   render(<App />);
 
@@ -739,12 +739,12 @@ test("bietet die sechs Kategorien in gelieferter Reihenfolge an", async () => {
       .map((option) => option.textContent)
       .slice(1),
   ).toEqual([
-    "Lebensmittel",
-    "Wohnen",
-    "Mobilität",
     "Freizeit",
     "Gesundheit",
+    "Lebensmittel",
+    "Mobilität",
     "Sonstiges",
+    "Wohnen",
   ]);
 });
 
