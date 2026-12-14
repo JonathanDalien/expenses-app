@@ -26,6 +26,26 @@ Zum dauerhaften Entfernen eine Ausgabe in der Liste über „Löschen“ auswäh
 
 Mit `docker compose down` werden die Container gestoppt und die gespeicherten Daten behalten. `docker compose down -v` löscht auch das lokale Datenbank-Volume.
 
+### Portkonflikte beim Start
+
+Compose veröffentlicht die Web-Oberfläche auf Port 5173 und die API auf Port 8000, jeweils nur auf `127.0.0.1`. Ist einer der Ports schon belegt, bricht `docker compose up` mit einer Meldung wie `Bind for 127.0.0.1:8000 failed: port is already allocated` oder `address already in use` ab. Im Status von `docker compose ps -a` fehlt dann der betroffene Dienst (`api` oder `web`).
+
+Den Prozess am betroffenen Port ermitteln (hier 8000, für 5173 entsprechend ersetzen):
+
+```sh
+lsof -nP -iTCP:8000 -sTCP:LISTEN
+```
+
+Die Ausgabe nennt Programm und Prozess-ID. Ist es ein anderer Docker-Container, zeigt `docker ps --filter publish=8000` seinen Namen. Diese Prozesse und Container bleiben unverändert; beenden oder entfernen musst du nichts.
+
+Stattdessen einen freien Port über die vorhandenen Einstellungen `API_PORT` und `WEB_PORT` wählen:
+
+```sh
+API_PORT=8001 WEB_PORT=5174 docker compose up --build -d
+```
+
+Die Oberfläche ist dann unter <http://127.0.0.1:5174> und die API unter <http://127.0.0.1:8001/api/expenses> erreichbar. Die Variablen müssen bei jedem weiteren `docker compose`-Aufruf für dieses Setup (etwa `ps` oder `down`) wieder gesetzt sein. Die gespeicherten Daten bleiben dabei unberührt, weil Container und Volume gleich bleiben.
+
 ## Qualitätsprüfungen
 
 CI führt dieselben Prüfungen bei Pull Requests und Änderungen an `main` aus. Die Modulgrenzen stehen in [ARCHITECTURE.md](ARCHITECTURE.md).
