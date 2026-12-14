@@ -66,6 +66,11 @@ export function ExpenseList({ list, onSelectForDeletion }: Props) {
     <Card>
       <CardHeader>
         <p className="text-lg font-semibold">{`Gesamt: ${formatAmount(totalCents)}`}</p>
+        <p className="text-sm text-muted-foreground">
+          {list.expenses.length === 1
+            ? "1 Ausgabe"
+            : `${list.expenses.length} Ausgaben`}
+        </p>
       </CardHeader>
       <CardContent>
         <Table aria-label="Ausgabenliste">

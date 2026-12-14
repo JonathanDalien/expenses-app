@@ -126,11 +126,13 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
           >
             <option value="">Bitte wählen</option>
             {categories.status === "ready" &&
-              categories.categories.map((category) => (
-                <option key={category.id} value={String(category.id)}>
-                  {category.name}
-                </option>
-              ))}
+              [...categories.categories]
+                .sort((a, b) => a.name.localeCompare(b.name, "de"))
+                .map((category) => (
+                  <option key={category.id} value={String(category.id)}>
+                    {category.name}
+                  </option>
+                ))}
           </Select>
         </Label>
         {categories.status === "loading" && (
