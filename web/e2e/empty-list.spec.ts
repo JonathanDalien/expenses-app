@@ -100,6 +100,7 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Löschtest Beleg löschen" }).click();
   await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(dialog).toBeHidden();
   await expect(row).toHaveCount(0);
 
   const readyList = page
