@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { CategoriesState } from "../categories";
+import { sortCategoriesByName, type CategoriesState } from "../categories";
 import { Alert } from "../../shared/ui/alert";
 import { Button } from "../../shared/ui/button";
 import { Input } from "../../shared/ui/input";
@@ -126,13 +126,11 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
           >
             <option value="">Bitte wählen</option>
             {categories.status === "ready" &&
-              [...categories.categories]
-                .sort((a, b) => a.name.localeCompare(b.name, "de"))
-                .map((category) => (
-                  <option key={category.id} value={String(category.id)}>
-                    {category.name}
-                  </option>
-                ))}
+              sortCategoriesByName(categories.categories).map((category) => (
+                <option key={category.id} value={String(category.id)}>
+                  {category.name}
+                </option>
+              ))}
           </Select>
         </Label>
         {categories.status === "loading" && (
