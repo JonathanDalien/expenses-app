@@ -14,6 +14,7 @@ export function ExpensesPage() {
   const { list, listWarning, saving, saveExpense, removeExpense } =
     useExpenses();
   const categories = useCategories();
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
 
   return (
@@ -29,12 +30,23 @@ export function ExpensesPage() {
           <ExpenseForm
             categories={categories}
             saving={saving}
-            onSave={saveExpense}
+            onSave={(expense, onSaved) =>
+              saveExpense(expense, () => {
+                onSaved();
+                setCategoryFilter("all");
+              })
+            }
           />
         </CardContent>
       </Card>
       {listWarning && <Alert role="alert">{listWarning}</Alert>}
-      <ExpenseList list={list} onSelectForDeletion={setDeleteTarget} />
+      <ExpenseList
+        list={list}
+        onSelectForDeletion={setDeleteTarget}
+        categories={categories}
+        categoryFilter={categoryFilter}
+        onCategoryFilterChange={setCategoryFilter}
+      />
       <footer>Expenses</footer>
       {deleteTarget && (
         <DeleteExpenseDialog

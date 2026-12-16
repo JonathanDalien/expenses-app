@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -42,7 +43,9 @@ function selectCategory(name = "Mobilität") {
 }
 
 async function submitTicket() {
-  await screen.findByRole("option", { name: "Mobilität" });
+  await within(screen.getByLabelText("Kategorie")).findByRole("option", {
+    name: "Mobilität",
+  });
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -901,3 +904,364 @@ test("schließt den Löschdialog mit Escape, wenn kein Löschen läuft", async (
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
 });
+
+const base = { amount_cents: 100, paid_on: "2020-12-01", created_at: "x" };
+const filterExpensesData = [
+  { ...base, id: 1, name: "Brot", amount_cents: 250, category: categories[0] },
+  { ...base, id: 2, name: "Bus", amount_cents: 300, category: categories[2] },
+  { ...base, id: 3, name: "Zug", amount_cents: 500, category: categories[2] },
+  { ...base, id: 4, name: "Alt", amount_cents: 1000, category: null },
+];
+
+function renderWithExpenses(categoryResponse?: () => unknown) {
+  stubFetch(
+    vi.fn().mockImplementation(() => Response.json(filterExpensesData)),
+    categoryResponse,
+  );
+  render(<App />);
+}
+
+function tableNames() {
+  return screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.querySelector("td")?.textContent);
+}
+
+test("bietet im Kategoriefilter alle Optionen an und startet mit Alle Kategorien", async () => {
+  renderWithExpenses();
+
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Sonstiges" });
+
+  expect(
+    within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual([
+    "Alle Kategorien",
+    "Freizeit",
+    "Gesundheit",
+    "Lebensmittel",
+    "Mobilität",
+    "Sonstiges",
+    "Wohnen",
+    "Ohne Kategorie",
+  ]);
+  expect(filter).toHaveDisplayValue("Alle Kategorien");
+});
+
+test("filtert nach gewählter Kategorie mit passender Summe und Anzahl", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+
+  fireEvent.change(filter, { target: { value: "3" } });
+
+  expect(tableNames()).toEqual(["Bus", "Zug"]);
+  expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
+  expect(screen.getByText("2 Ausgaben")).toBeVisible();
+});
+
+test("filtert bei Ohne Kategorie nur Ausgaben ohne Kategorie", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+
+  fireEvent.change(filter, {
+    target: {
+      value: within(filter)
+        .getByRole("option", { name: "Ohne Kategorie" })
+        .getAttribute("value"),
+    },
+  });
+
+  expect(tableNames()).toEqual(["Alt"]);
+  expect(screen.getByText("Gesamt: 10,00 €")).toBeVisible();
+  expect(screen.getByText("1 Ausgabe")).toBeVisible();
+});
+
+test("zeigt bei Alle Kategorien wieder alle Ausgaben", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+
+  fireEvent.change(filter, { target: { value: "3" } });
+  fireEvent.change(filter, { target: { value: "all" } });
+
+  expect(tableNames()).toEqual(["Brot", "Bus", "Zug", "Alt"]);
+  expect(screen.getByText("Gesamt: 20,50 €")).toBeVisible();
+  expect(screen.getByText("4 Ausgaben")).toBeVisible();
+});
+
+test("zeigt den Filter beim Laden der Kategorien mit zwei Optionen und Hinweis", async () => {
+  const { pending, finish } = deferResponse();
+  renderWithExpenses(() => pending);
+
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  expect(
+    within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
+  expect(screen.getAllByText("Kategorien werden geladen …")).toHaveLength(2);
+
+  await act(async () => {
+    finish(Response.json(categories));
+  });
+
+  await within(filter).findByRole("option", { name: "Sonstiges" });
+  expect(within(filter).getAllByRole("option")).toHaveLength(8);
+});
+
+test("lässt den Filter bei Kategorienfehler mit zwei Optionen bedienbar", async () => {
+  renderWithExpenses(() => Response.json({ detail: "boom" }, { status: 500 }));
+
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await screen.findByRole("alert");
+  expect(
+    within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
+
+  fireEvent.change(filter, { target: { value: "none" } });
+
+  expect(tableNames()).toEqual(["Alt"]);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Kategorien konnten nicht geladen werden",
+  );
+});
+
+test.each([
+  ["beim Laden", () => new Promise<Response>(() => {})],
+  ["bei Ladefehler", () => Promise.reject(new Error("offline"))],
+  ["ohne Ausgaben", () => Promise.resolve(Response.json([]))],
+])("zeigt %s keinen Kategoriefilter", async (_, expenseResponse) => {
+  stubFetch(vi.fn().mockImplementation(expenseResponse));
+  render(<App />);
+
+  if (_ === "beim Laden") {
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Ausgaben werden geladen",
+    );
+  } else if (_ === "bei Ladefehler") {
+    await screen.findByText(/Ausgaben konnten nicht geladen werden/);
+  } else {
+    await screen.findByText(/Noch keine Ausgaben/);
+  }
+  expect(screen.queryByLabelText("Kategoriefilter")).not.toBeInTheDocument();
+});
+
+test("hält die Filterwahl flüchtig und schreibt sie nicht in URL oder Storage", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+  const url = window.location.href;
+  const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+  fireEvent.change(filter, { target: { value: "3" } });
+
+  expect(window.location.href).toBe(url);
+  expect(setItem).not.toHaveBeenCalled();
+  expect(localStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(0);
+
+  cleanup();
+  render(<App />);
+  expect(await screen.findByLabelText("Kategoriefilter")).toHaveDisplayValue(
+    "Alle Kategorien",
+  );
+  setItem.mockRestore();
+});
+
+function stubExpenses(initial: unknown[]) {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  stubFetch(fetchMock);
+  render(<App />);
+  return fetchMock;
+}
+
+async function deleteExpense(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: `${name} löschen` }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+}
+
+test("zeigt bei Ausgaben ohne Treffer Kopfzeile, Hinweis und bedienbaren Filter", async () => {
+  stubExpenses([filterExpensesData[0]]);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+
+  fireEvent.change(filter, { target: { value: "3" } });
+
+  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.getByText("0 Ausgaben")).toBeVisible();
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Noch keine Ausgaben/)).not.toBeInTheDocument();
+  fireEvent.change(filter, { target: { value: "1" } });
+  expect(screen.getByText("Gesamt: 2,50 €")).toBeVisible();
+  expect(screen.getByText("Brot")).toBeVisible();
+});
+
+test("löscht im gefilterten Zustand, erhält den Filter und aktualisiert Summe und Anzahl", async () => {
+  const fetchMock = stubExpenses(filterExpensesData);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+  fireEvent.change(filter, { target: { value: "3" } });
+  expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
+
+  await deleteExpense("Bus");
+
+  expect(tableNames()).toEqual(["Zug"]);
+  expect(screen.getByText("Gesamt: 5,00 €")).toBeVisible();
+  expect(screen.getByText("1 Ausgabe")).toBeVisible();
+  expect(filter).toHaveDisplayValue("Mobilität");
+  expect(fetchMock).toHaveBeenLastCalledWith("/api/expenses/2", {
+    method: "DELETE",
+  });
+});
+
+test("behält Ohne Kategorie nach Löschen der letzten Altausgabe mit Leerzustand", async () => {
+  stubExpenses(filterExpensesData);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  fireEvent.change(filter, { target: { value: "none" } });
+
+  await deleteExpense("Alt");
+
+  expect(filter).toHaveDisplayValue("Ohne Kategorie");
+  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.getByText("0 Ausgaben")).toBeVisible();
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
+});
+
+test("zeigt nach Löschen der letzten Ausgabe überhaupt nur den Leerzustand ohne Filter", async () => {
+  stubExpenses([filterExpensesData[3]]);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  fireEvent.change(filter, { target: { value: "none" } });
+
+  await deleteExpense("Alt");
+
+  expect(
+    screen.getByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByLabelText("Kategoriefilter")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Keine Ausgaben in dieser Auswahl."),
+  ).not.toBeInTheDocument();
+});
+
+const savedTicket = {
+  ...base,
+  id: 5,
+  name: "Ticket",
+  amount_cents: 1234,
+  paid_on: "2020-12-01",
+  category: categories[2],
+};
+
+async function filterByMobilitaet() {
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+  fireEvent.change(filter, { target: { value: "3" } });
+  expect(filter).toHaveDisplayValue("Mobilität");
+  return filter;
+}
+
+test("setzt den Filter nach erfolgreichem Speichern zurück und zeigt die neue Ausgabe mit Gesamtsumme", async () => {
+  const refresh = deferResponse();
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(filterExpensesData))
+      .mockResolvedValueOnce(Response.json(savedTicket, { status: 201 }))
+      .mockReturnValueOnce(refresh.pending),
+  );
+  render(<App />);
+  const filter = await filterByMobilitaet();
+
+  await submitTicket();
+
+  await waitFor(() => expect(filter).toHaveDisplayValue("Alle Kategorien"));
+  await act(async () => {
+    refresh.finish(Response.json([savedTicket, ...filterExpensesData]));
+  });
+  expect(tableNames()).toEqual(["Ticket", "Brot", "Bus", "Zug", "Alt"]);
+  expect(screen.getByText("Gesamt: 32,84 €")).toBeVisible();
+  expect(screen.getByText("5 Ausgaben")).toBeVisible();
+});
+
+test("setzt den Filter auch zurück, wenn das Neuladen nach dem Speichern fehlschlägt", async () => {
+  const refresh = deferResponse();
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(filterExpensesData))
+      .mockResolvedValueOnce(Response.json(savedTicket, { status: 201 }))
+      .mockReturnValueOnce(refresh.pending),
+  );
+  render(<App />);
+  const filter = await filterByMobilitaet();
+
+  await submitTicket();
+  await waitFor(() => expect(filter).toHaveDisplayValue("Alle Kategorien"));
+  await act(async () => {
+    refresh.finish(new Response(null, { status: 503 }));
+  });
+
+  expect(filter).toHaveDisplayValue("Alle Kategorien");
+  expect(tableNames()).toEqual(["Ticket", "Brot", "Bus", "Zug", "Alt"]);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
+  );
+});
+
+test.each([
+  [
+    "Validierungsfehler",
+    Response.json(
+      {
+        detail: [
+          {
+            loc: ["body", "paid_on"],
+            msg: "Value error, Zahlungsdatum darf nicht in der Zukunft liegen.",
+          },
+        ],
+      },
+      { status: 422 },
+    ),
+    "Zahlungsdatum darf nicht in der Zukunft liegen.",
+  ],
+  [
+    "Serverfehler",
+    Response.json({ detail: "boom" }, { status: 500 }),
+    "Ausgabe konnte nicht gespeichert werden",
+  ],
+])(
+  "lässt den Filter bei %s beim Speichern unverändert",
+  async (_, failure, message) => {
+    stubFetch(
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(filterExpensesData))
+        .mockResolvedValueOnce(failure),
+    );
+    render(<App />);
+    const filter = await filterByMobilitaet();
+
+    await submitTicket();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(message);
+    expect(filter).toHaveDisplayValue("Mobilität");
+    expect(tableNames()).toEqual(["Bus", "Zug"]);
+  },
+);

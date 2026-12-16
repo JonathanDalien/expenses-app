@@ -23,7 +23,10 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("  Bahnticket  ");
   await page.getByLabel("Betrag (€)").fill("12,34");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
+  await page
+    .locator("form")
+    .getByLabel("Kategorie")
+    .selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -36,7 +39,10 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Kaffee");
   await page.getByLabel("Betrag (€)").fill("1,00");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
+  await page
+    .locator("form")
+    .getByLabel("Kategorie")
+    .selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Kaffee" }),
@@ -45,7 +51,10 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Brot");
   await page.getByLabel("Betrag (€)").fill("2,00");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-02");
-  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
+  await page
+    .locator("form")
+    .getByLabel("Kategorie")
+    .selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("row").filter({ hasText: "Brot" })).toBeVisible();
   const names = page
@@ -56,7 +65,10 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Zukunft");
   await page.getByLabel("Betrag (€)").fill("1,00");
   await page.getByLabel("Zahlungsdatum").fill("2999-01-01");
-  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
+  await page
+    .locator("form")
+    .getByLabel("Kategorie")
+    .selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Zahlungsdatum darf nicht in der Zukunft liegen",
@@ -82,7 +94,10 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await page.getByLabel("Bezeichnung").fill("Löschtest Beleg");
   await page.getByLabel("Betrag (€)").fill("12,34");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page.getByLabel("Kategorie").selectOption({ label: "Mobilität" });
+  await page
+    .locator("form")
+    .getByLabel("Kategorie")
+    .selectOption({ label: "Mobilität" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -126,7 +141,10 @@ test("speichert die Kategorie „Lebensmittel“ und zeigt sie nach dem Neuladen
   await page.getByLabel("Bezeichnung").fill("Wocheneinkauf Kategorie-Test");
   await page.getByLabel("Betrag (€)").fill("45,80");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page.getByLabel("Kategorie").selectOption({ label: "Lebensmittel" });
+  await page
+    .locator("form")
+    .getByLabel("Kategorie")
+    .selectOption({ label: "Lebensmittel" });
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -139,4 +157,65 @@ test("speichert die Kategorie „Lebensmittel“ und zeigt sie nach dem Neuladen
   await expect(row).toContainText(/45,80\s*€/);
   await expect(row).toContainText("Lebensmittel");
   await expect(row).not.toContainText("Ohne Kategorie");
+});
+
+test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neuladen zurück", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const kino = `Kinokarte ${suffix}`;
+  const yoga = `Yogakurs ${suffix}`;
+  const arzt = `Arztbesuch ${suffix}`;
+  const filter = page.getByLabel("Kategoriefilter");
+  const table = page.getByRole("table", { name: "Ausgabenliste" });
+  const rowOf = (name: string) =>
+    table.getByRole("row").filter({ hasText: name });
+
+  await page.goto("/");
+
+  const create = async (
+    name: string,
+    amount: string,
+    category: "Freizeit" | "Gesundheit",
+  ) => {
+    await page.getByLabel("Bezeichnung").fill(name);
+    await page.getByLabel("Betrag (€)").fill(amount);
+    await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+    await page
+      .locator("form")
+      .getByLabel("Kategorie")
+      .selectOption({ label: category });
+    await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+    await expect(rowOf(name)).toBeVisible();
+    await expect(filter).toHaveValue("all");
+  };
+
+  await create(kino, "10,00", "Freizeit");
+  await create(yoga, "5,50", "Freizeit");
+  await create(arzt, "20,25", "Gesundheit");
+
+  await filter.selectOption({ label: "Freizeit" });
+  await expect(rowOf(kino)).toBeVisible();
+  await expect(rowOf(yoga)).toBeVisible();
+  await expect(rowOf(arzt)).toHaveCount(0);
+  await expect(page.getByText(/Gesamt: 15,50\s*€/)).toBeVisible();
+  await expect(page.getByText("2 Ausgaben", { exact: true })).toBeVisible();
+
+  await rowOf(yoga)
+    .getByRole("button", { name: `${yoga} löschen` })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(yoga);
+  await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rowOf(yoga)).toHaveCount(0);
+  await expect(filter).toHaveValue(/\d+/);
+  await expect(page.getByText(/Gesamt: 10,00\s*€/)).toBeVisible();
+  await expect(page.getByText("1 Ausgabe", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(filter).toHaveValue("all");
+  await expect(rowOf(kino)).toBeVisible();
+  await expect(rowOf(arzt)).toBeVisible();
+  await expect(rowOf(yoga)).toHaveCount(0);
 });
