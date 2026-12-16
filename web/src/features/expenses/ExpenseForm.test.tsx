@@ -75,3 +75,67 @@ test("lässt das übergebene Kategorien-Array unverändert", () => {
     "Apotheke",
   ]);
 });
+
+function fillValid() {
+  fireEvent.change(screen.getByLabelText("Bezeichnung"), {
+    target: { value: "Aspirin" },
+  });
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), {
+    target: { value: "4,50" },
+  });
+  fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
+    target: { value: "2026-01-15" },
+  });
+  fireEvent.change(screen.getByLabelText("Kategorie"), {
+    target: { value: "1" },
+  });
+}
+
+function submitForm() {
+  fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
+}
+
+test("setzt den Fokus nach erfolgreichem Speichern auf Bezeichnung", async () => {
+  const onSave = vi.fn(async (_expense: unknown, onSaved: () => void) => {
+    onSaved();
+  });
+  renderForm(unsorted, onSave);
+  fillValid();
+  screen.getByLabelText("Kategorie").focus();
+  submitForm();
+
+  await vi.waitFor(() =>
+    expect(screen.getByLabelText("Bezeichnung")).toHaveFocus(),
+  );
+});
+
+test("setzt den Fokus nicht auf Bezeichnung bei Eingabefehler", async () => {
+  const onSave = renderForm(unsorted, vi.fn());
+  fillValid();
+  fireEvent.change(screen.getByLabelText("Betrag (€)"), {
+    target: { value: "abc" },
+  });
+  screen.getByLabelText("Kategorie").focus();
+  submitForm();
+
+  await screen.findByRole("alert");
+  expect(onSave).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Bezeichnung")).not.toHaveFocus();
+});
+
+test("setzt den Fokus nicht auf Bezeichnung bei Serverfehler", async () => {
+  const onSave = vi.fn().mockRejectedValue(new Error("Serverfehler"));
+  renderForm(unsorted, onSave);
+  fillValid();
+  screen.getByLabelText("Kategorie").focus();
+  submitForm();
+
+  await screen.findByRole("alert");
+  expect(screen.getByLabelText("Bezeichnung")).not.toHaveFocus();
+});
+
+test("setzt den Fokus beim Öffnen nicht selbst", () => {
+  renderForm();
+  expect(screen.getByLabelText("Bezeichnung")).not.toHaveFocus();
+  expect(document.body).toHaveFocus();
+});
