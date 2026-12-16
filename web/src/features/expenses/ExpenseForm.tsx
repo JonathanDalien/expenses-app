@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { CategoriesState } from "../categories";
 import { Alert } from "../../shared/ui/alert";
 import { Button } from "../../shared/ui/button";
@@ -46,6 +46,7 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
   const [categoryId, setCategoryId] = useState("");
   const [error, setError] = useState("");
   const [categoryError, setCategoryError] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -73,6 +74,7 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
         setAmount("");
         setPaidOn("");
         setCategoryId("");
+        nameInput.current?.focus();
       });
     } catch (failure) {
       if (
@@ -96,6 +98,7 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
         <Label>
           Bezeichnung{" "}
           <Input
+            ref={nameInput}
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
