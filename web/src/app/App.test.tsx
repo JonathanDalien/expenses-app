@@ -1074,3 +1074,87 @@ test("hält die Filterwahl flüchtig und schreibt sie nicht in URL oder Storage"
   );
   setItem.mockRestore();
 });
+
+function stubExpenses(initial: unknown[]) {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockResolvedValue(new Response(null, { status: 204 }));
+  stubFetch(fetchMock);
+  render(<App />);
+  return fetchMock;
+}
+
+async function deleteExpense(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: `${name} löschen` }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+}
+
+test("zeigt bei Ausgaben ohne Treffer Kopfzeile, Hinweis und bedienbaren Filter", async () => {
+  stubExpenses([filterExpensesData[0]]);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+
+  fireEvent.change(filter, { target: { value: "3" } });
+
+  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.getByText("0 Ausgaben")).toBeVisible();
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Noch keine Ausgaben/)).not.toBeInTheDocument();
+  fireEvent.change(filter, { target: { value: "1" } });
+  expect(screen.getByText("Gesamt: 2,50 €")).toBeVisible();
+  expect(screen.getByText("Brot")).toBeVisible();
+});
+
+test("löscht im gefilterten Zustand, erhält den Filter und aktualisiert Summe und Anzahl", async () => {
+  const fetchMock = stubExpenses(filterExpensesData);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+  fireEvent.change(filter, { target: { value: "3" } });
+  expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
+
+  await deleteExpense("Bus");
+
+  expect(tableNames()).toEqual(["Zug"]);
+  expect(screen.getByText("Gesamt: 5,00 €")).toBeVisible();
+  expect(screen.getByText("1 Ausgabe")).toBeVisible();
+  expect(filter).toHaveDisplayValue("Mobilität");
+  expect(fetchMock).toHaveBeenLastCalledWith("/api/expenses/2", {
+    method: "DELETE",
+  });
+});
+
+test("behält Ohne Kategorie nach Löschen der letzten Altausgabe mit Leerzustand", async () => {
+  stubExpenses(filterExpensesData);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  fireEvent.change(filter, { target: { value: "none" } });
+
+  await deleteExpense("Alt");
+
+  expect(filter).toHaveDisplayValue("Ohne Kategorie");
+  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.getByText("0 Ausgaben")).toBeVisible();
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
+});
+
+test("zeigt nach Löschen der letzten Ausgabe überhaupt nur den Leerzustand ohne Filter", async () => {
+  stubExpenses([filterExpensesData[3]]);
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  fireEvent.change(filter, { target: { value: "none" } });
+
+  await deleteExpense("Alt");
+
+  expect(
+    screen.getByText(
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByLabelText("Kategoriefilter")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("Keine Ausgaben in dieser Auswahl."),
+  ).not.toBeInTheDocument();
+});
