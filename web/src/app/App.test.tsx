@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -42,7 +43,9 @@ function selectCategory(name = "Mobilität") {
 }
 
 async function submitTicket() {
-  await screen.findByRole("option", { name: "Mobilität" });
+  await within(screen.getByLabelText("Kategorie")).findByRole("option", {
+    name: "Mobilität",
+  });
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -900,4 +903,174 @@ test("schließt den Löschdialog mit Escape, wenn kein Löschen läuft", async (
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
+});
+
+const base = { amount_cents: 100, paid_on: "2020-12-01", created_at: "x" };
+const filterExpensesData = [
+  { ...base, id: 1, name: "Brot", amount_cents: 250, category: categories[0] },
+  { ...base, id: 2, name: "Bus", amount_cents: 300, category: categories[2] },
+  { ...base, id: 3, name: "Zug", amount_cents: 500, category: categories[2] },
+  { ...base, id: 4, name: "Alt", amount_cents: 1000, category: null },
+];
+
+function renderWithExpenses(categoryResponse?: () => unknown) {
+  stubFetch(
+    vi.fn().mockImplementation(() => Response.json(filterExpensesData)),
+    categoryResponse,
+  );
+  render(<App />);
+}
+
+function tableNames() {
+  return screen
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.querySelector("td")?.textContent);
+}
+
+test("bietet im Kategoriefilter alle Optionen an und startet mit Alle Kategorien", async () => {
+  renderWithExpenses();
+
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Sonstiges" });
+
+  expect(
+    within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual([
+    "Alle Kategorien",
+    "Freizeit",
+    "Gesundheit",
+    "Lebensmittel",
+    "Mobilität",
+    "Sonstiges",
+    "Wohnen",
+    "Ohne Kategorie",
+  ]);
+  expect(filter).toHaveDisplayValue("Alle Kategorien");
+});
+
+test("filtert nach gewählter Kategorie mit passender Summe und Anzahl", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+
+  fireEvent.change(filter, { target: { value: "3" } });
+
+  expect(tableNames()).toEqual(["Bus", "Zug"]);
+  expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
+  expect(screen.getByText("2 Ausgaben")).toBeVisible();
+});
+
+test("filtert bei Ohne Kategorie nur Ausgaben ohne Kategorie", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+
+  fireEvent.change(filter, {
+    target: {
+      value: within(filter)
+        .getByRole("option", { name: "Ohne Kategorie" })
+        .getAttribute("value"),
+    },
+  });
+
+  expect(tableNames()).toEqual(["Alt"]);
+  expect(screen.getByText("Gesamt: 10,00 €")).toBeVisible();
+  expect(screen.getByText("1 Ausgabe")).toBeVisible();
+});
+
+test("zeigt bei Alle Kategorien wieder alle Ausgaben", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+
+  fireEvent.change(filter, { target: { value: "3" } });
+  fireEvent.change(filter, { target: { value: "all" } });
+
+  expect(tableNames()).toEqual(["Brot", "Bus", "Zug", "Alt"]);
+  expect(screen.getByText("Gesamt: 20,50 €")).toBeVisible();
+  expect(screen.getByText("4 Ausgaben")).toBeVisible();
+});
+
+test("zeigt den Filter beim Laden der Kategorien mit zwei Optionen und Hinweis", async () => {
+  const { pending, finish } = deferResponse();
+  renderWithExpenses(() => pending);
+
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  expect(
+    within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
+  expect(screen.getAllByText("Kategorien werden geladen …")).toHaveLength(2);
+
+  await act(async () => {
+    finish(Response.json(categories));
+  });
+
+  await within(filter).findByRole("option", { name: "Sonstiges" });
+  expect(within(filter).getAllByRole("option")).toHaveLength(8);
+});
+
+test("lässt den Filter bei Kategorienfehler mit zwei Optionen bedienbar", async () => {
+  renderWithExpenses(() => Response.json({ detail: "boom" }, { status: 500 }));
+
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await screen.findByRole("alert");
+  expect(
+    within(filter)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
+
+  fireEvent.change(filter, { target: { value: "none" } });
+
+  expect(tableNames()).toEqual(["Alt"]);
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Kategorien konnten nicht geladen werden",
+  );
+});
+
+test.each([
+  ["beim Laden", () => new Promise<Response>(() => {})],
+  ["bei Ladefehler", () => Promise.reject(new Error("offline"))],
+  ["ohne Ausgaben", () => Promise.resolve(Response.json([]))],
+])("zeigt %s keinen Kategoriefilter", async (_, expenseResponse) => {
+  stubFetch(vi.fn().mockImplementation(expenseResponse));
+  render(<App />);
+
+  if (_ === "beim Laden") {
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Ausgaben werden geladen",
+    );
+  } else if (_ === "bei Ladefehler") {
+    await screen.findByText(/Ausgaben konnten nicht geladen werden/);
+  } else {
+    await screen.findByText(/Noch keine Ausgaben/);
+  }
+  expect(screen.queryByLabelText("Kategoriefilter")).not.toBeInTheDocument();
+});
+
+test("hält die Filterwahl flüchtig und schreibt sie nicht in URL oder Storage", async () => {
+  renderWithExpenses();
+  const filter = await screen.findByLabelText("Kategoriefilter");
+  await within(filter).findByRole("option", { name: "Mobilität" });
+  const url = window.location.href;
+  const setItem = vi.spyOn(Storage.prototype, "setItem");
+
+  fireEvent.change(filter, { target: { value: "3" } });
+
+  expect(window.location.href).toBe(url);
+  expect(setItem).not.toHaveBeenCalled();
+  expect(localStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(0);
+
+  cleanup();
+  render(<App />);
+  expect(await screen.findByLabelText("Kategoriefilter")).toHaveDisplayValue(
+    "Alle Kategorien",
+  );
+  setItem.mockRestore();
 });

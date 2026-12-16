@@ -3,3 +3,5 @@ export { ExpenseForm } from "./ExpenseForm";
 export { ExpenseList } from "./ExpenseList";
 export { useExpenses } from "./useExpenses";
 export type { Expense } from "./api";
+export { CategoryFilter } from "./CategoryFilter";
+export { filterExpenses } from "./filterExpenses";
