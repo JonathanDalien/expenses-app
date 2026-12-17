@@ -36,16 +36,15 @@ function stubFetch(expenseFetch: FetchLike, categoryResponse?: () => unknown) {
   return routed;
 }
 
-function selectCategory(name = "Mobilität") {
-  fireEvent.change(screen.getByLabelText("Kategorie"), {
-    target: { value: String(categories.find((c) => c.name === name)?.id) },
-  });
+async function selectCategory(name = "Mobilität") {
+  fireEvent.click(screen.getByRole("combobox", { name: "Kategorie" }));
+  fireEvent.click(await screen.findByRole("option", { name }));
 }
 
 async function submitTicket() {
-  await within(screen.getByLabelText("Kategorie")).findByRole("option", {
-    name: "Mobilität",
-  });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled(),
+  );
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -55,8 +54,7 @@ async function submitTicket() {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 }
 
@@ -346,7 +344,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
@@ -394,7 +392,7 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2099-01-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -432,9 +430,9 @@ test("zeigt die 422-Meldung zu category_id am Kategoriefeld", async () => {
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Unbekannte Kategorie.");
-  expect(screen.getByLabelText("Kategorie")).toHaveAccessibleDescription(
-    "Unbekannte Kategorie.",
-  );
+  expect(
+    screen.getByRole("combobox", { name: "Kategorie" }),
+  ).toHaveAccessibleDescription("Unbekannte Kategorie.");
 });
 
 test.each([
@@ -465,8 +463,7 @@ test.each([
     fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
       target: { value: paidOn },
     });
-    selectCategory();
-    selectCategory();
+    await selectCategory();
     fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(message);
@@ -494,7 +491,7 @@ test("meldet einen fehlgeschlagenen Speicherversuch", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -564,7 +561,7 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   await screen.findByText("Alt");
@@ -665,7 +662,7 @@ test("behält eine bestätigte Löschung bei einem überlappenden Listenabruf be
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/expenses"),
@@ -734,13 +731,11 @@ test("bietet die sechs Kategorien alphabetisch an", async () => {
   stubFetch(vi.fn().mockResolvedValue(Response.json([])));
   render(<App />);
 
+  fireEvent.click(await screen.findByRole("combobox", { name: "Kategorie" }));
   await screen.findByRole("option", { name: "Sonstiges" });
 
   expect(
-    screen
-      .getAllByRole("option")
-      .map((option) => option.textContent)
-      .slice(1),
+    screen.getAllByRole("option").map((option) => option.textContent),
   ).toEqual([
     "Freizeit",
     "Gesundheit",
@@ -758,7 +753,9 @@ test("verlangt eine Kategorie und sendet ohne Auswahl keine Speicheranfrage", as
   await screen.findByText(
     "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
   );
-  await screen.findByRole("option", { name: "Sonstiges" });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled(),
+  );
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -812,17 +809,19 @@ test("zeigt den Ladezustand der Kategorien bis zur Antwort und aktiviert dann di
   render(<App />);
 
   expect(screen.getByText("Kategorien werden geladen …")).toBeVisible();
-  expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeDisabled();
 
   await act(async () => {
     finish(Response.json(categories));
   });
 
-  await screen.findByRole("option", { name: "Sonstiges" });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled(),
+  );
   expect(
     screen.queryByText("Kategorien werden geladen …"),
   ).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Kategorie")).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled();
 });
 
 test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Auswahl", async () => {
@@ -837,7 +836,7 @@ test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Au
   expect(
     screen.queryByText("Kategorien werden geladen …"),
   ).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeDisabled();
 });
 
 test("hält den Löschdialog während des Löschens trotz Escape und Klick außerhalb offen", async () => {

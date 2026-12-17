@@ -25,8 +25,12 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
   await page
     .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+    .getByRole("combobox", { name: "Kategorie" })
+    .click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Mobilität", exact: true })
+    .click();
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -41,8 +45,12 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
   await page
     .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+    .getByRole("combobox", { name: "Kategorie" })
+    .click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Mobilität", exact: true })
+    .click();
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Kaffee" }),
@@ -53,8 +61,12 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Zahlungsdatum").fill("2020-12-02");
   await page
     .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+    .getByRole("combobox", { name: "Kategorie" })
+    .click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Mobilität", exact: true })
+    .click();
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("row").filter({ hasText: "Brot" })).toBeVisible();
   const names = page
@@ -67,8 +79,12 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Zahlungsdatum").fill("2999-01-01");
   await page
     .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+    .getByRole("combobox", { name: "Kategorie" })
+    .click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Mobilität", exact: true })
+    .click();
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Zahlungsdatum darf nicht in der Zukunft liegen",
@@ -96,8 +112,12 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
   await page
     .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+    .getByRole("combobox", { name: "Kategorie" })
+    .click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Mobilität", exact: true })
+    .click();
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -143,8 +163,12 @@ test("speichert die Kategorie „Lebensmittel“ und zeigt sie nach dem Neuladen
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
   await page
     .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Lebensmittel" });
+    .getByRole("combobox", { name: "Kategorie" })
+    .click();
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Lebensmittel", exact: true })
+    .click();
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -183,8 +207,12 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
     await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
     await page
       .locator("form")
-      .getByLabel("Kategorie")
-      .selectOption({ label: category });
+      .getByRole("combobox", { name: "Kategorie" })
+      .click();
+    await page
+      .getByRole("listbox")
+      .getByRole("option", { name: category, exact: true })
+      .click();
     await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
     await expect(rowOf(name)).toBeVisible();
     await expect(filter).toHaveText("Alle Kategorien");
