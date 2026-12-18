@@ -36,16 +36,15 @@ function stubFetch(expenseFetch: FetchLike, categoryResponse?: () => unknown) {
   return routed;
 }
 
-function selectCategory(name = "Mobilität") {
-  fireEvent.change(screen.getByLabelText("Kategorie"), {
-    target: { value: String(categories.find((c) => c.name === name)?.id) },
-  });
+async function selectCategory(name = "Mobilität") {
+  fireEvent.click(screen.getByRole("combobox", { name: "Kategorie" }));
+  fireEvent.click(await screen.findByRole("option", { name }));
 }
 
 async function submitTicket() {
-  await within(screen.getByLabelText("Kategorie")).findByRole("option", {
-    name: "Mobilität",
-  });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled(),
+  );
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -55,8 +54,7 @@ async function submitTicket() {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 }
 
@@ -346,7 +344,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
@@ -394,7 +392,7 @@ test("zeigt die API-Meldung für ein zukünftiges Zahlungsdatum", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2099-01-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -432,9 +430,9 @@ test("zeigt die 422-Meldung zu category_id am Kategoriefeld", async () => {
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("Unbekannte Kategorie.");
-  expect(screen.getByLabelText("Kategorie")).toHaveAccessibleDescription(
-    "Unbekannte Kategorie.",
-  );
+  expect(
+    screen.getByRole("combobox", { name: "Kategorie" }),
+  ).toHaveAccessibleDescription("Unbekannte Kategorie.");
 });
 
 test.each([
@@ -465,8 +463,7 @@ test.each([
     fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
       target: { value: paidOn },
     });
-    selectCategory();
-    selectCategory();
+    await selectCategory();
     fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(message);
@@ -494,7 +491,7 @@ test("meldet einen fehlgeschlagenen Speicherversuch", async () => {
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -564,7 +561,7 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   await screen.findByText("Alt");
@@ -665,7 +662,7 @@ test("behält eine bestätigte Löschung bei einem überlappenden Listenabruf be
   fireEvent.change(screen.getByLabelText("Zahlungsdatum"), {
     target: { value: "2020-12-01" },
   });
-  selectCategory();
+  await selectCategory();
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
   await waitFor(() =>
     expect(fetchMock).toHaveBeenNthCalledWith(3, "/api/expenses"),
@@ -734,13 +731,11 @@ test("bietet die sechs Kategorien alphabetisch an", async () => {
   stubFetch(vi.fn().mockResolvedValue(Response.json([])));
   render(<App />);
 
+  fireEvent.click(await screen.findByRole("combobox", { name: "Kategorie" }));
   await screen.findByRole("option", { name: "Sonstiges" });
 
   expect(
-    screen
-      .getAllByRole("option")
-      .map((option) => option.textContent)
-      .slice(1),
+    screen.getAllByRole("option").map((option) => option.textContent),
   ).toEqual([
     "Freizeit",
     "Gesundheit",
@@ -758,7 +753,9 @@ test("verlangt eine Kategorie und sendet ohne Auswahl keine Speicheranfrage", as
   await screen.findByText(
     "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
   );
-  await screen.findByRole("option", { name: "Sonstiges" });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled(),
+  );
   fireEvent.change(screen.getByLabelText("Bezeichnung"), {
     target: { value: "Ticket" },
   });
@@ -812,17 +809,19 @@ test("zeigt den Ladezustand der Kategorien bis zur Antwort und aktiviert dann di
   render(<App />);
 
   expect(screen.getByText("Kategorien werden geladen …")).toBeVisible();
-  expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeDisabled();
 
   await act(async () => {
     finish(Response.json(categories));
   });
 
-  await screen.findByRole("option", { name: "Sonstiges" });
+  await waitFor(() =>
+    expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled(),
+  );
   expect(
     screen.queryByText("Kategorien werden geladen …"),
   ).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Kategorie")).toBeEnabled();
+  expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeEnabled();
 });
 
 test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Auswahl", async () => {
@@ -837,7 +836,7 @@ test("zeigt bei Serverfehler des Kategorienabrufs eine Meldung und sperrt die Au
   expect(
     screen.queryByText("Kategorien werden geladen …"),
   ).not.toBeInTheDocument();
-  expect(screen.getByLabelText("Kategorie")).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "Kategorie" })).toBeDisabled();
 });
 
 test("hält den Löschdialog während des Löschens trotz Escape und Klick außerhalb offen", async () => {
@@ -928,17 +927,39 @@ function tableNames() {
     .map((row) => row.querySelector("td")?.textContent);
 }
 
+const filterTrigger = () =>
+  screen.getByRole("combobox", { name: "Kategoriefilter" });
+
+const filterOption = (name: string) =>
+  within(screen.getByRole("listbox")).findByRole("option", { name });
+
+async function openFilter() {
+  fireEvent.click(
+    await screen.findByRole("combobox", { name: "Kategoriefilter" }),
+  );
+  return screen.findByRole("listbox");
+}
+
+function filterOptionNames() {
+  return within(screen.getByRole("listbox"))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
+}
+
+async function chooseFilter(name: string) {
+  await openFilter();
+  fireEvent.click(
+    await within(screen.getByRole("listbox")).findByRole("option", { name }),
+  );
+}
+
 test("bietet im Kategoriefilter alle Optionen an und startet mit Alle Kategorien", async () => {
   renderWithExpenses();
 
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Sonstiges" });
+  await openFilter();
+  await filterOption("Sonstiges");
 
-  expect(
-    within(filter)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual([
+  expect(filterOptionNames()).toEqual([
     "Alle Kategorien",
     "Freizeit",
     "Gesundheit",
@@ -948,15 +969,15 @@ test("bietet im Kategoriefilter alle Optionen an und startet mit Alle Kategorien
     "Wohnen",
     "Ohne Kategorie",
   ]);
-  expect(filter).toHaveDisplayValue("Alle Kategorien");
+  expect(filterTrigger()).toHaveTextContent("Alle Kategorien");
 });
 
 test("filtert nach gewählter Kategorie mit passender Summe und Anzahl", async () => {
   renderWithExpenses();
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Mobilität" });
-
-  fireEvent.change(filter, { target: { value: "3" } });
+  await screen.findByRole("combobox", { name: "Kategoriefilter" });
+  await openFilter();
+  await filterOption("Mobilität");
+  fireEvent.click(await filterOption("Mobilität"));
 
   expect(tableNames()).toEqual(["Bus", "Zug"]);
   expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
@@ -965,15 +986,8 @@ test("filtert nach gewählter Kategorie mit passender Summe und Anzahl", async (
 
 test("filtert bei Ohne Kategorie nur Ausgaben ohne Kategorie", async () => {
   renderWithExpenses();
-  const filter = await screen.findByLabelText("Kategoriefilter");
 
-  fireEvent.change(filter, {
-    target: {
-      value: within(filter)
-        .getByRole("option", { name: "Ohne Kategorie" })
-        .getAttribute("value"),
-    },
-  });
+  await chooseFilter("Ohne Kategorie");
 
   expect(tableNames()).toEqual(["Alt"]);
   expect(screen.getByText("Gesamt: 10,00 €")).toBeVisible();
@@ -982,11 +996,10 @@ test("filtert bei Ohne Kategorie nur Ausgaben ohne Kategorie", async () => {
 
 test("zeigt bei Alle Kategorien wieder alle Ausgaben", async () => {
   renderWithExpenses();
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Mobilität" });
-
-  fireEvent.change(filter, { target: { value: "3" } });
-  fireEvent.change(filter, { target: { value: "all" } });
+  await openFilter();
+  await filterOption("Mobilität");
+  fireEvent.click(await filterOption("Mobilität"));
+  await chooseFilter("Alle Kategorien");
 
   expect(tableNames()).toEqual(["Brot", "Bus", "Zug", "Alt"]);
   expect(screen.getByText("Gesamt: 20,50 €")).toBeVisible();
@@ -997,34 +1010,26 @@ test("zeigt den Filter beim Laden der Kategorien mit zwei Optionen und Hinweis",
   const { pending, finish } = deferResponse();
   renderWithExpenses(() => pending);
 
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  expect(
-    within(filter)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
+  await openFilter();
+  expect(filterOptionNames()).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
   expect(screen.getAllByText("Kategorien werden geladen …")).toHaveLength(2);
 
   await act(async () => {
     finish(Response.json(categories));
   });
 
-  await within(filter).findByRole("option", { name: "Sonstiges" });
-  expect(within(filter).getAllByRole("option")).toHaveLength(8);
+  await filterOption("Sonstiges");
+  expect(filterOptionNames()).toHaveLength(8);
 });
 
 test("lässt den Filter bei Kategorienfehler mit zwei Optionen bedienbar", async () => {
   renderWithExpenses(() => Response.json({ detail: "boom" }, { status: 500 }));
 
-  const filter = await screen.findByLabelText("Kategoriefilter");
   await screen.findByRole("alert");
-  expect(
-    within(filter)
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
+  await openFilter();
+  expect(filterOptionNames()).toEqual(["Alle Kategorien", "Ohne Kategorie"]);
 
-  fireEvent.change(filter, { target: { value: "none" } });
+  fireEvent.click(await filterOption("Ohne Kategorie"));
 
   expect(tableNames()).toEqual(["Alt"]);
   expect(screen.getAllByRole("alert")).toHaveLength(1);
@@ -1055,12 +1060,12 @@ test.each([
 
 test("hält die Filterwahl flüchtig und schreibt sie nicht in URL oder Storage", async () => {
   renderWithExpenses();
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Mobilität" });
+  await openFilter();
+  await filterOption("Mobilität");
   const url = window.location.href;
   const setItem = vi.spyOn(Storage.prototype, "setItem");
 
-  fireEvent.change(filter, { target: { value: "3" } });
+  fireEvent.click(await filterOption("Mobilität"));
 
   expect(window.location.href).toBe(url);
   expect(setItem).not.toHaveBeenCalled();
@@ -1069,9 +1074,9 @@ test("hält die Filterwahl flüchtig und schreibt sie nicht in URL oder Storage"
 
   cleanup();
   render(<App />);
-  expect(await screen.findByLabelText("Kategoriefilter")).toHaveDisplayValue(
-    "Alle Kategorien",
-  );
+  expect(
+    await screen.findByRole("combobox", { name: "Kategoriefilter" }),
+  ).toHaveTextContent("Alle Kategorien");
   setItem.mockRestore();
 });
 
@@ -1095,26 +1100,27 @@ async function deleteExpense(name: string) {
 
 test("zeigt bei Ausgaben ohne Treffer Kopfzeile, Hinweis und bedienbaren Filter", async () => {
   stubExpenses([filterExpensesData[0]]);
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Mobilität" });
-
-  fireEvent.change(filter, { target: { value: "3" } });
+  await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  await chooseFilter("Mobilität");
 
   expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
   expect(screen.getByText("0 Ausgaben")).toBeVisible();
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(screen.queryByText(/Noch keine Ausgaben/)).not.toBeInTheDocument();
-  fireEvent.change(filter, { target: { value: "1" } });
+  await chooseFilter("Lebensmittel");
   expect(screen.getByText("Gesamt: 2,50 €")).toBeVisible();
   expect(screen.getByText("Brot")).toBeVisible();
 });
 
 test("löscht im gefilterten Zustand, erhält den Filter und aktualisiert Summe und Anzahl", async () => {
   const fetchMock = stubExpenses(filterExpensesData);
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Mobilität" });
-  fireEvent.change(filter, { target: { value: "3" } });
+  const filter = await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  await chooseFilter("Mobilität");
   expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
 
   await deleteExpense("Bus");
@@ -1122,7 +1128,7 @@ test("löscht im gefilterten Zustand, erhält den Filter und aktualisiert Summe 
   expect(tableNames()).toEqual(["Zug"]);
   expect(screen.getByText("Gesamt: 5,00 €")).toBeVisible();
   expect(screen.getByText("1 Ausgabe")).toBeVisible();
-  expect(filter).toHaveDisplayValue("Mobilität");
+  expect(filter).toHaveTextContent("Mobilität");
   expect(fetchMock).toHaveBeenLastCalledWith("/api/expenses/2", {
     method: "DELETE",
   });
@@ -1130,12 +1136,14 @@ test("löscht im gefilterten Zustand, erhält den Filter und aktualisiert Summe 
 
 test("behält Ohne Kategorie nach Löschen der letzten Altausgabe mit Leerzustand", async () => {
   stubExpenses(filterExpensesData);
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  fireEvent.change(filter, { target: { value: "none" } });
+  const filter = await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  await chooseFilter("Ohne Kategorie");
 
   await deleteExpense("Alt");
 
-  expect(filter).toHaveDisplayValue("Ohne Kategorie");
+  expect(filter).toHaveTextContent("Ohne Kategorie");
   expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
   expect(screen.getByText("0 Ausgaben")).toBeVisible();
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
@@ -1143,8 +1151,10 @@ test("behält Ohne Kategorie nach Löschen der letzten Altausgabe mit Leerzustan
 
 test("zeigt nach Löschen der letzten Ausgabe überhaupt nur den Leerzustand ohne Filter", async () => {
   stubExpenses([filterExpensesData[3]]);
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  fireEvent.change(filter, { target: { value: "none" } });
+  await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  await chooseFilter("Ohne Kategorie");
 
   await deleteExpense("Alt");
 
@@ -1169,10 +1179,11 @@ const savedTicket = {
 };
 
 async function filterByMobilitaet() {
-  const filter = await screen.findByLabelText("Kategoriefilter");
-  await within(filter).findByRole("option", { name: "Mobilität" });
-  fireEvent.change(filter, { target: { value: "3" } });
-  expect(filter).toHaveDisplayValue("Mobilität");
+  const filter = await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  await chooseFilter("Mobilität");
+  expect(filter).toHaveTextContent("Mobilität");
   return filter;
 }
 
@@ -1190,7 +1201,7 @@ test("setzt den Filter nach erfolgreichem Speichern zurück und zeigt die neue A
 
   await submitTicket();
 
-  await waitFor(() => expect(filter).toHaveDisplayValue("Alle Kategorien"));
+  await waitFor(() => expect(filter).toHaveTextContent("Alle Kategorien"));
   await act(async () => {
     refresh.finish(Response.json([savedTicket, ...filterExpensesData]));
   });
@@ -1212,12 +1223,12 @@ test("setzt den Filter auch zurück, wenn das Neuladen nach dem Speichern fehlsc
   const filter = await filterByMobilitaet();
 
   await submitTicket();
-  await waitFor(() => expect(filter).toHaveDisplayValue("Alle Kategorien"));
+  await waitFor(() => expect(filter).toHaveTextContent("Alle Kategorien"));
   await act(async () => {
     refresh.finish(new Response(null, { status: 503 }));
   });
 
-  expect(filter).toHaveDisplayValue("Alle Kategorien");
+  expect(filter).toHaveTextContent("Alle Kategorien");
   expect(tableNames()).toEqual(["Ticket", "Brot", "Bus", "Zug", "Alt"]);
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
@@ -1261,7 +1272,7 @@ test.each([
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(message);
-    expect(filter).toHaveDisplayValue("Mobilität");
+    expect(filter).toHaveTextContent("Mobilität");
     expect(tableNames()).toEqual(["Bus", "Zug"]);
   },
 );
