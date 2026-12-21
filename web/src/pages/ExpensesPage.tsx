@@ -35,6 +35,7 @@ export function ExpensesPage() {
               saveExpense(expense, () => {
                 onSaved();
                 setCategoryFilter("all");
+                setSearchQuery("");
               })
             }
           />
