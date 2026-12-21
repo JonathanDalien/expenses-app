@@ -1,11 +1,20 @@
 import type { Expense } from "./api";
+import { containsQuery, normalizeQuery } from "./matchesQuery";
 
 export const ALL_CATEGORIES = "all";
 export const NO_CATEGORY = "none";
 
-export function filterExpenses(expenses: Expense[], filter: string): Expense[] {
-  if (filter === ALL_CATEGORIES) return expenses;
-  if (filter === NO_CATEGORY)
-    return expenses.filter((expense) => expense.category === null);
-  return expenses.filter((expense) => expense.category?.id === Number(filter));
+export function filterExpenses(
+  expenses: Expense[],
+  filter: string,
+  query = "",
+): Expense[] {
+  const needle = normalizeQuery(query);
+  const byCategory = expenses.filter((expense) => {
+    if (filter === ALL_CATEGORIES) return true;
+    if (filter === NO_CATEGORY) return expense.category === null;
+    return expense.category?.id === Number(filter);
+  });
+  if (needle === "") return byCategory;
+  return byCategory.filter((expense) => containsQuery(expense.name, needle));
 }
