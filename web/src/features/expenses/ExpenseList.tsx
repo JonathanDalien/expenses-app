@@ -1,6 +1,8 @@
 import { Alert } from "../../shared/ui/alert";
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
+import { Input } from "../../shared/ui/input";
+import { Label } from "../../shared/ui/label";
 import { Card, CardContent, CardHeader } from "../../shared/ui/card";
 import { Skeleton } from "../../shared/ui/skeleton";
 import {
@@ -21,6 +23,8 @@ import type { ExpenseListState } from "./useExpenses";
 type Props = {
   list: ExpenseListState;
   onSelectForDeletion: (expense: Expense) => void;
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
   categories?: CategoriesState;
   categoryFilter?: string;
   onCategoryFilterChange?: (value: string) => void;
@@ -29,6 +33,8 @@ type Props = {
 export function ExpenseList({
   list,
   onSelectForDeletion,
+  searchQuery,
+  onSearchQueryChange,
   categories = { status: "error" },
   categoryFilter = ALL_CATEGORIES,
   onCategoryFilterChange,
@@ -69,7 +75,7 @@ export function ExpenseList({
     );
   }
 
-  const visible = filterExpenses(list.expenses, categoryFilter);
+  const visible = filterExpenses(list.expenses, categoryFilter, searchQuery);
   const totalCents = visible.reduce(
     (sum, expense) => sum + BigInt(expense.amount_cents),
     0n,
@@ -78,6 +84,15 @@ export function ExpenseList({
   return (
     <Card>
       <CardHeader>
+        <div className="grid gap-1.5">
+          <Label htmlFor="expense-search">Ausgaben durchsuchen</Label>
+          <Input
+            id="expense-search"
+            type="search"
+            value={searchQuery}
+            onChange={(event) => onSearchQueryChange(event.target.value)}
+          />
+        </div>
         {onCategoryFilterChange && (
           <CategoryFilter
             categories={categories}

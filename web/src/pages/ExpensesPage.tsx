@@ -15,6 +15,7 @@ export function ExpensesPage() {
     useExpenses();
   const categories = useCategories();
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
 
   return (
@@ -43,6 +44,8 @@ export function ExpensesPage() {
       <ExpenseList
         list={list}
         onSelectForDeletion={setDeleteTarget}
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
         categories={categories}
         categoryFilter={categoryFilter}
         onCategoryFilterChange={setCategoryFilter}
