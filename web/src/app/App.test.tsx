@@ -1276,3 +1276,74 @@ test.each([
     expect(tableNames()).toEqual(["Bus", "Zug"]);
   },
 );
+
+const searchField = () => screen.getByLabelText("Ausgaben durchsuchen");
+
+async function searchFor(query: string) {
+  await screen.findByRole("combobox", { name: "Kategoriefilter" });
+  fireEvent.change(searchField(), { target: { value: query } });
+}
+
+test("setzt Suchfeld und Kategoriefilter nach erfolgreichem Speichern zurück und zeigt die neue Ausgabe", async () => {
+  const refresh = deferResponse();
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(filterExpensesData))
+      .mockResolvedValueOnce(Response.json(savedTicket, { status: 201 }))
+      .mockReturnValueOnce(refresh.pending),
+  );
+  render(<App />);
+  const filter = await filterByMobilitaet();
+  await searchFor("bu");
+  expect(tableNames()).toEqual(["Bus"]);
+
+  await submitTicket();
+
+  await waitFor(() => expect(filter).toHaveTextContent("Alle Kategorien"));
+  expect(searchField()).toHaveValue("");
+  await act(async () => {
+    refresh.finish(Response.json([savedTicket, ...filterExpensesData]));
+  });
+  expect(tableNames()).toEqual(["Ticket", "Brot", "Bus", "Zug", "Alt"]);
+  expect(screen.getByText("Gesamt: 32,84 €")).toBeVisible();
+  expect(screen.getByText("5 Ausgaben")).toBeVisible();
+});
+
+test("behält den Suchbegriff bei fehlgeschlagenem Speichern und lässt die Liste gefiltert", async () => {
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(filterExpensesData))
+      .mockResolvedValueOnce(
+        Response.json({ detail: "boom" }, { status: 500 }),
+      ),
+  );
+  render(<App />);
+  await searchFor("bus");
+
+  await submitTicket();
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Ausgabe konnte nicht gespeichert werden",
+  );
+  expect(searchField()).toHaveValue("bus");
+  expect(tableNames()).toEqual(["Bus"]);
+});
+
+test("behält den Suchbegriff nach dem Löschen und zeigt beim letzten Treffer den Hinweis", async () => {
+  stubExpenses(filterExpensesData);
+  await searchFor("u");
+  expect(tableNames()).toEqual(["Bus", "Zug"]);
+
+  await deleteExpense("Bus");
+
+  expect(searchField()).toHaveValue("u");
+  expect(tableNames()).toEqual(["Zug"]);
+
+  await deleteExpense("Zug");
+
+  expect(searchField()).toHaveValue("u");
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
+  expect(screen.getByText("0 Ausgaben")).toBeVisible();
+});
