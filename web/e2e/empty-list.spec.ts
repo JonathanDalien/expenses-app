@@ -1,5 +1,19 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { restartDatabaseAndApi } from "./stack";
+
+async function chooseCategory(page: Page, name: string) {
+  const trigger = page
+    .locator("form")
+    .getByRole("combobox", { name: "Kategorie" });
+  await trigger.click();
+  const search = page.getByRole("combobox", { name: "Kategorie suchen" });
+  await search.fill(name.slice(0, 4).toLowerCase());
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name, exact: true })
+    .click();
+  await expect(trigger).toHaveText(name);
+}
 
 test("zeigt die leere Ausgabenliste im laufenden lokalen Stack", async ({
   page,
@@ -23,10 +37,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("  Bahnticket  ");
   await page.getByLabel("Betrag (€)").fill("12,34");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page
-    .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+  await chooseCategory(page, "Mobilität");
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -39,10 +50,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Kaffee");
   await page.getByLabel("Betrag (€)").fill("1,00");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page
-    .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+  await chooseCategory(page, "Mobilität");
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(
     page.getByRole("row").filter({ hasText: "Kaffee" }),
@@ -51,10 +59,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Brot");
   await page.getByLabel("Betrag (€)").fill("2,00");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-02");
-  await page
-    .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+  await chooseCategory(page, "Mobilität");
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("row").filter({ hasText: "Brot" })).toBeVisible();
   const names = page
@@ -65,10 +70,7 @@ test("legt 12,34 Euro an und findet die Ausgabe nach Browser- und Container-Neus
   await page.getByLabel("Bezeichnung").fill("Zukunft");
   await page.getByLabel("Betrag (€)").fill("1,00");
   await page.getByLabel("Zahlungsdatum").fill("2999-01-01");
-  await page
-    .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+  await chooseCategory(page, "Mobilität");
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Zahlungsdatum darf nicht in der Zukunft liegen",
@@ -94,10 +96,7 @@ test("bricht eine Löschung ab und entfernt die Ausgabe erst nach Bestätigung d
   await page.getByLabel("Bezeichnung").fill("Löschtest Beleg");
   await page.getByLabel("Betrag (€)").fill("12,34");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page
-    .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Mobilität" });
+  await chooseCategory(page, "Mobilität");
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -141,10 +140,7 @@ test("speichert die Kategorie „Lebensmittel“ und zeigt sie nach dem Neuladen
   await page.getByLabel("Bezeichnung").fill("Wocheneinkauf Kategorie-Test");
   await page.getByLabel("Betrag (€)").fill("45,80");
   await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-  await page
-    .locator("form")
-    .getByLabel("Kategorie")
-    .selectOption({ label: "Lebensmittel" });
+  await chooseCategory(page, "Lebensmittel");
   await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
 
   const row = page
@@ -166,7 +162,7 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
   const kino = `Kinokarte ${suffix}`;
   const yoga = `Yogakurs ${suffix}`;
   const arzt = `Arztbesuch ${suffix}`;
-  const filter = page.getByLabel("Kategoriefilter");
+  const filter = page.getByRole("combobox", { name: "Kategoriefilter" });
   const table = page.getByRole("table", { name: "Ausgabenliste" });
   const rowOf = (name: string) =>
     table.getByRole("row").filter({ hasText: name });
@@ -181,20 +177,22 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
     await page.getByLabel("Bezeichnung").fill(name);
     await page.getByLabel("Betrag (€)").fill(amount);
     await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
-    await page
-      .locator("form")
-      .getByLabel("Kategorie")
-      .selectOption({ label: category });
+    await chooseCategory(page, category);
     await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
     await expect(rowOf(name)).toBeVisible();
-    await expect(filter).toHaveValue("all");
+    await expect(filter).toHaveText("Alle Kategorien");
   };
 
   await create(kino, "10,00", "Freizeit");
   await create(yoga, "5,50", "Freizeit");
   await create(arzt, "20,25", "Gesundheit");
 
-  await filter.selectOption({ label: "Freizeit" });
+  await filter.click();
+  await page.getByRole("combobox", { name: "Kategorie suchen" }).fill("freiz");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Freizeit", exact: true })
+    .click();
   await expect(rowOf(kino)).toBeVisible();
   await expect(rowOf(yoga)).toBeVisible();
   await expect(rowOf(arzt)).toHaveCount(0);
@@ -209,12 +207,12 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
   await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
   await expect(dialog).toBeHidden();
   await expect(rowOf(yoga)).toHaveCount(0);
-  await expect(filter).toHaveValue(/\d+/);
+  await expect(filter).toHaveText("Freizeit");
   await expect(page.getByText(/Gesamt: 10,00\s*€/)).toBeVisible();
   await expect(page.getByText("1 Ausgabe", { exact: true })).toBeVisible();
 
   await page.reload();
-  await expect(filter).toHaveValue("all");
+  await expect(filter).toHaveText("Alle Kategorien");
   await expect(rowOf(kino)).toBeVisible();
   await expect(rowOf(arzt)).toBeVisible();
   await expect(rowOf(yoga)).toHaveCount(0);

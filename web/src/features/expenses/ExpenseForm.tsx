@@ -4,7 +4,7 @@ import { Alert } from "../../shared/ui/alert";
 import { Button } from "../../shared/ui/button";
 import { Input } from "../../shared/ui/input";
 import { Label } from "../../shared/ui/label";
-import { Select } from "../../shared/ui/select";
+import { CategoryCombobox } from "./CategoryCombobox";
 import { parseAmount } from "./amount";
 import { ExpenseValidationError, type NewExpense } from "./api";
 
@@ -119,25 +119,20 @@ export function ExpenseForm({ categories, saving, onSave }: Props) {
             onChange={(event) => setPaidOn(event.target.value)}
           />
         </Label>
-        <Label>
-          Kategorie{" "}
-          <Select
-            value={categoryId}
+        <div className="grid gap-2">
+          <Label htmlFor="expense-category">Kategorie</Label>
+          <CategoryCombobox
+            id="expense-category"
+            aria-label="Kategorie"
+            categories={
+              categories.status === "ready" ? categories.categories : []
+            }
+            value={categoryId || null}
             disabled={categories.status !== "ready"}
             aria-describedby={categoryError ? "category-error" : undefined}
-            onChange={(event) => setCategoryId(event.target.value)}
-          >
-            <option value="">Bitte wählen</option>
-            {categories.status === "ready" &&
-              [...categories.categories]
-                .sort((a, b) => a.name.localeCompare(b.name, "de"))
-                .map((category) => (
-                  <option key={category.id} value={String(category.id)}>
-                    {category.name}
-                  </option>
-                ))}
-          </Select>
-        </Label>
+            onChange={setCategoryId}
+          />
+        </div>
         {categories.status === "loading" && (
           <p className="text-sm text-muted-foreground">
             Kategorien werden geladen …
