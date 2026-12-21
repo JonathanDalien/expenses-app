@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Expense } from "./api";
 import { ExpenseList } from "./ExpenseList";
@@ -48,4 +49,129 @@ test("zeigt bei leerer Liste nur die Leeranzeige ohne Anzahl", () => {
   ).toBeTruthy();
   expect(screen.queryByText(/\d+ Ausgabe/)).toBeNull();
   expect(screen.queryByText(/Gesamt:/)).toBeNull();
+});
+
+function named(
+  id: number,
+  name: string,
+  amountCents: number,
+  category: Expense["category"] = null,
+): Expense {
+  return { ...expense(id, amountCents), name, category };
+}
+
+const SAMPLE: Expense[] = [
+  named(1, "Bäcker Müller", 350),
+  named(2, "Café Central", 480, { id: 1, name: "Lebensmittel" }),
+  named(3, "Bäckerei Schmidt", 220, { id: 1, name: "Lebensmittel" }),
+];
+
+function SearchHarness({ list }: { list: ExpenseListState }) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  return (
+    <ExpenseList
+      list={list}
+      onSelectForDeletion={vi.fn()}
+      categories={{
+        status: "ready",
+        categories: [{ id: 1, name: "Lebensmittel" }],
+      }}
+      categoryFilter={filter}
+      onCategoryFilterChange={setFilter}
+      searchQuery={query}
+      onSearchQueryChange={setQuery}
+    />
+  );
+}
+
+function renderSearch(expenses: Expense[] = SAMPLE) {
+  render(<SearchHarness list={{ status: "ready", expenses }} />);
+}
+
+test("zeigt das Suchfeld mit Label vor dem Kategoriefilter", () => {
+  renderSearch();
+
+  const search = screen.getByRole("searchbox", {
+    name: "Ausgaben durchsuchen",
+  });
+  const filter = screen.getByRole("combobox", { name: "Kategoriefilter" });
+  expect(
+    search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+});
+
+test("Tippen filtert die Tabelle ohne Absende-Aktion", () => {
+  renderSearch();
+
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "bäcker" },
+  });
+
+  expect(screen.getByText("Bäcker Müller")).toBeTruthy();
+  expect(screen.getByText("Bäckerei Schmidt")).toBeTruthy();
+  expect(screen.queryByText("Café Central")).toBeNull();
+});
+
+test("Gesamtsumme und Anzahl folgen Suche und Kategoriefilter", () => {
+  renderSearch();
+
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "bäcker" },
+  });
+  expect(screen.getByText("2 Ausgaben")).toBeTruthy();
+  expect(screen.getByText("Gesamt: 5,70 €")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("combobox", { name: "Kategoriefilter" }));
+  fireEvent.click(screen.getByRole("option", { name: "Lebensmittel" }));
+  expect(screen.getByText("1 Ausgabe")).toBeTruthy();
+  expect(screen.getByText("Gesamt: 2,20 €")).toBeTruthy();
+});
+
+test("ohne Treffer erscheinen Hinweis, Nullsumme und keine Tabelle", () => {
+  renderSearch();
+
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "xyz" },
+  });
+
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeTruthy();
+  expect(screen.getByText("Gesamt: 0,00 €")).toBeTruthy();
+  expect(screen.getByText("0 Ausgaben")).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("ohne Treffer durch Suche und Kategoriefilter zusammen", () => {
+  renderSearch();
+
+  fireEvent.change(screen.getByRole("searchbox"), {
+    target: { value: "müller" },
+  });
+  fireEvent.click(screen.getByRole("combobox", { name: "Kategoriefilter" }));
+  fireEvent.click(screen.getByRole("option", { name: "Lebensmittel" }));
+
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeTruthy();
+  expect(screen.getByText("0 Ausgaben")).toBeTruthy();
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+test("Lade-, Fehler- und Leerzustand zeigen kein Suchfeld", () => {
+  const states: [ExpenseListState, string][] = [
+    [{ status: "loading" }, "Ausgaben werden geladen …"],
+    [
+      { status: "error" },
+      "Ausgaben konnten nicht geladen werden. Bitte lade die Seite erneut.",
+    ],
+    [
+      { status: "ready", expenses: [] },
+      "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
+    ],
+  ];
+  for (const [list, text] of states) {
+    const { unmount } = render(<SearchHarness list={list} />);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    unmount();
+  }
 });
