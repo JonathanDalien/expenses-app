@@ -155,7 +155,7 @@ export function ExpenseList({
                   <span className="sr-only">Aktionen</span>
                 </TableHead>
               </TableRow>
-              <TableRow className="border-b-2 text-base font-semibold text-foreground hover:bg-transparent">
+              <TableRow className="border-b-4 border-foreground/30 bg-muted text-base font-semibold text-foreground hover:bg-muted">
                 <TableCell className="font-semibold">Summe:</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">
                   {formatAmount(totalCents)}
