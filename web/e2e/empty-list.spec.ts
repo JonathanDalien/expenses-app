@@ -217,3 +217,78 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
   await expect(rowOf(arzt)).toBeVisible();
   await expect(rowOf(yoga)).toHaveCount(0);
 });
+
+test("sortiert nach höchstem Betrag, kombiniert mit Kategoriefilter, behält die Sortierung beim Speichern und Löschen und setzt sie beim Neuladen zurück", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const a = `Sortierung A ${suffix}`;
+  const b = `Sortierung B ${suffix}`;
+  const c = `Sortierung C ${suffix}`;
+  const d = `Sortierung D ${suffix}`;
+  const filter = page.getByRole("combobox", { name: "Kategoriefilter" });
+  const table = page.getByRole("table", { name: "Ausgabenliste" });
+  const newest = page.getByRole("button", { name: "Neueste zuerst" });
+  const highest = page.getByRole("button", { name: "Höchster Betrag zuerst" });
+  const rowOf = (name: string) =>
+    table.getByRole("row").filter({ hasText: name });
+  const mine = table
+    .locator("tbody tr td:first-child")
+    .filter({ hasText: suffix });
+
+  await page.goto("/");
+
+  const create = async (
+    name: string,
+    amount: string,
+    paidOn: string,
+    category: "Freizeit" | "Gesundheit",
+  ) => {
+    await page.getByLabel("Bezeichnung").fill(name);
+    await page.getByLabel("Betrag (€)").fill(amount);
+    await page.getByLabel("Zahlungsdatum").fill(paidOn);
+    await chooseCategory(page, category);
+    await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+    await expect(rowOf(name)).toBeVisible();
+  };
+
+  await create(a, "5,00", "2020-12-01", "Freizeit");
+  await create(b, "50,00", "2020-11-01", "Gesundheit");
+  await create(c, "20,00", "2020-12-05", "Freizeit");
+
+  await expect(newest).toHaveAttribute("aria-pressed", "true");
+  await expect(mine).toHaveText([c, a, b]);
+
+  await highest.click();
+  await expect(highest).toHaveAttribute("aria-pressed", "true");
+  await expect(newest).toHaveAttribute("aria-pressed", "false");
+  await expect(mine).toHaveText([b, c, a]);
+
+  await filter.click();
+  await page.getByRole("combobox", { name: "Kategorie suchen" }).fill("freiz");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Freizeit", exact: true })
+    .click();
+  await expect(filter).toHaveText("Freizeit");
+  await expect(mine).toHaveText([c, a]);
+
+  await create(d, "30,00", "2020-12-02", "Freizeit");
+  await expect(filter).toHaveText("Alle Kategorien");
+  await expect(highest).toHaveAttribute("aria-pressed", "true");
+  await expect(mine).toHaveText([b, d, c, a]);
+
+  await rowOf(c)
+    .getByRole("button", { name: `${c} löschen` })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(highest).toHaveAttribute("aria-pressed", "true");
+  await expect(mine).toHaveText([b, d, a]);
+
+  await page.reload();
+  await expect(newest).toHaveAttribute("aria-pressed", "true");
+  await expect(highest).toHaveAttribute("aria-pressed", "false");
+  await expect(mine).toHaveText([d, a, b]);
+});

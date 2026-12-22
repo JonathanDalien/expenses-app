@@ -17,3 +17,6 @@ _Avoid_: Tag, Label, Typ
 **Ohne Kategorie**:
 Der Zustand einer **Ausgabe**, die vor Einführung der **Kategorien** erfasst wurde und keiner **Kategorie** zugeordnet ist.
 _Avoid_: Unkategorisiert, Keine, Leer
+
+**Sortierung**:
+Die gewählte Reihenfolge der Ausgabenliste: „Neueste zuerst“ nach **Zahlungsdatum** oder „Höchster Betrag zuerst“ nach Betrag. Sie gilt nur während der Seitensitzung.
