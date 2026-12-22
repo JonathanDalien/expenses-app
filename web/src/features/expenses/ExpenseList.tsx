@@ -134,7 +134,6 @@ export function ExpenseList({
             ))}
           </div>
         )}
-        <p className="text-lg font-semibold">{`Gesamt: ${formatAmount(totalCents)}`}</p>
         <p className="text-sm text-muted-foreground">
           {visible.length === 1 ? "1 Ausgabe" : `${visible.length} Ausgaben`}
         </p>
@@ -155,6 +154,15 @@ export function ExpenseList({
                 <TableHead>
                   <span className="sr-only">Aktionen</span>
                 </TableHead>
+              </TableRow>
+              <TableRow className="border-b-2 text-base font-semibold text-foreground hover:bg-transparent">
+                <TableCell className="font-semibold">Summe:</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">
+                  {formatAmount(totalCents)}
+                </TableCell>
+                <TableCell />
+                <TableCell />
+                <TableCell />
               </TableRow>
             </TableHeader>
             <TableBody>
