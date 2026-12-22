@@ -1560,3 +1560,145 @@ test("macht Gruppe und Buttons per Rolle und Name auffindbar und per Tastatur er
     expect(button).toHaveFocus();
   }
 });
+
+const sortedAfterSave = ["Miete", "Zug", "Ticket", "Bus", "Brot"];
+
+function stubSaveWithRefresh(refresh: Promise<Response>) {
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(sortData))
+      .mockResolvedValueOnce(Response.json(savedTicket, { status: 201 }))
+      .mockReturnValueOnce(refresh),
+  );
+  render(<App />);
+}
+
+async function sortByAmountAndFilter() {
+  const filter = await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+  await chooseFilter("Mobilität");
+  fireEvent.change(searchField(), { target: { value: "u" } });
+  expect(tableNames()).toEqual(["Zug", "Bus"]);
+  return filter;
+}
+
+test("behält nach dem Speichern die Sortierung und stellt die neue Ausgabe sortiert ein", async () => {
+  const refresh = deferResponse();
+  stubSaveWithRefresh(refresh.pending);
+  await sortByAmountAndFilter();
+
+  await submitTicket();
+
+  await waitFor(() => expect(searchField()).toHaveValue(""));
+  await act(async () => {
+    refresh.finish(Response.json([savedTicket, ...sortData]));
+  });
+  expect(tableNames()).toEqual(sortedAfterSave);
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(sortButton("Neueste zuerst")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("setzt nach dem Speichern bei aktiver Sortierung Kategoriefilter und Suche zurück", async () => {
+  const refresh = deferResponse();
+  stubSaveWithRefresh(refresh.pending);
+  const filter = await sortByAmountAndFilter();
+
+  await submitTicket();
+
+  await waitFor(() => expect(filter).toHaveTextContent("Alle Kategorien"));
+  expect(searchField()).toHaveValue("");
+  await act(async () => {
+    refresh.finish(Response.json([savedTicket, ...sortData]));
+  });
+  expect(filter).toHaveTextContent("Alle Kategorien");
+  expect(searchField()).toHaveValue("");
+  expect(tableNames()).toHaveLength(5);
+});
+
+test("behält bei fehlgeschlagenem Nachladen die Sortierung und zeigt die lokale Ausgabe sortiert mit Warnung", async () => {
+  const refresh = deferResponse();
+  stubSaveWithRefresh(refresh.pending);
+  await sortByAmountAndFilter();
+
+  await submitTicket();
+  await waitFor(() => expect(searchField()).toHaveValue(""));
+  await act(async () => {
+    refresh.finish(new Response(null, { status: 503 }));
+  });
+
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(tableNames()).toEqual(sortedAfterSave);
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Ausgaben konnten nicht vollständig geladen werden. Bitte lade die Seite erneut.",
+  );
+});
+
+test("behält nach bestätigtem Löschen Sortierung, Filter und Suche und zeigt die Liste sortiert", async () => {
+  stubExpenses([
+    ...sortData,
+    {
+      ...base,
+      id: 6,
+      name: "Bus2",
+      amount_cents: 700,
+      paid_on: "2020-12-05",
+      category: categories[2],
+    },
+  ]);
+  const filter = await screen.findByRole("combobox", {
+    name: "Kategoriefilter",
+  });
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+  await chooseFilter("Mobilität");
+  fireEvent.change(searchField(), { target: { value: "u" } });
+  expect(tableNames()).toEqual(["Zug", "Bus2", "Bus"]);
+
+  await deleteExpense("Bus2");
+
+  expect(tableNames()).toEqual(["Zug", "Bus"]);
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(filter).toHaveTextContent("Mobilität");
+  expect(searchField()).toHaveValue("u");
+});
+
+test("hält die Sortierung flüchtig und schreibt sie nicht in URL oder Storage", async () => {
+  await renderSortable();
+  const url = window.location.href;
+  const setItem = vi.spyOn(Storage.prototype, "setItem");
+  const pushState = vi.spyOn(window.history, "pushState");
+  const replaceState = vi.spyOn(window.history, "replaceState");
+
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(window.location.href).toBe(url);
+  expect(setItem).not.toHaveBeenCalled();
+  expect(pushState).not.toHaveBeenCalled();
+  expect(replaceState).not.toHaveBeenCalled();
+  expect(localStorage.length).toBe(0);
+  expect(sessionStorage.length).toBe(0);
+
+  cleanup();
+  render(<App />);
+  await screen.findByRole("group", { name: "Sortierung" });
+  expect(sortButton("Neueste zuerst")).toHaveAttribute("aria-pressed", "true");
+  expect(tableNames()).toEqual(["Bus", "Zug", "Brot", "Miete"]);
+  setItem.mockRestore();
+  pushState.mockRestore();
+  replaceState.mockRestore();
+});
