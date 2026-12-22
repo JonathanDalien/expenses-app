@@ -6,6 +6,7 @@ import {
   ExpenseList,
   useExpenses,
   type Expense,
+  type ExpenseSortOrder,
 } from "../features/expenses";
 import { Alert } from "../shared/ui/alert";
 import { Card, CardContent } from "../shared/ui/card";
@@ -16,6 +17,7 @@ export function ExpensesPage() {
   const categories = useCategories();
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortOrder, setSortOrder] = useState<ExpenseSortOrder>("newest");
   const [deleteTarget, setDeleteTarget] = useState<Expense | null>(null);
 
   return (
@@ -50,6 +52,8 @@ export function ExpensesPage() {
         onCategoryFilterChange={setCategoryFilter}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
+        sortOrder={sortOrder}
+        onSortOrderChange={setSortOrder}
       />
       <footer>Expenses</footer>
       {deleteTarget && (

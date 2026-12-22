@@ -790,7 +790,13 @@ test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
   stubFetch(
     vi.fn().mockResolvedValue(
       Response.json([
-        { ...base, id: 1, name: "Brot", category: categories[0] },
+        {
+          ...base,
+          id: 1,
+          name: "Brot",
+          paid_on: "2020-12-02",
+          category: categories[0],
+        },
         { ...base, id: 2, name: "Alt", category: null },
       ]),
     ),
@@ -906,10 +912,38 @@ test("schließt den Löschdialog mit Escape, wenn kein Löschen läuft", async (
 
 const base = { amount_cents: 100, paid_on: "2020-12-01", created_at: "x" };
 const filterExpensesData = [
-  { ...base, id: 1, name: "Brot", amount_cents: 250, category: categories[0] },
-  { ...base, id: 2, name: "Bus", amount_cents: 300, category: categories[2] },
-  { ...base, id: 3, name: "Zug", amount_cents: 500, category: categories[2] },
-  { ...base, id: 4, name: "Alt", amount_cents: 1000, category: null },
+  {
+    ...base,
+    id: 1,
+    name: "Brot",
+    paid_on: "2020-11-04",
+    amount_cents: 250,
+    category: categories[0],
+  },
+  {
+    ...base,
+    id: 2,
+    name: "Bus",
+    paid_on: "2020-11-03",
+    amount_cents: 300,
+    category: categories[2],
+  },
+  {
+    ...base,
+    id: 3,
+    name: "Zug",
+    paid_on: "2020-11-02",
+    amount_cents: 500,
+    category: categories[2],
+  },
+  {
+    ...base,
+    id: 4,
+    name: "Alt",
+    paid_on: "2020-11-01",
+    amount_cents: 1000,
+    category: null,
+  },
 ];
 
 function renderWithExpenses(categoryResponse?: () => unknown) {
@@ -1347,4 +1381,182 @@ test("behält den Suchbegriff nach dem Löschen und zeigt nach dem letzten Treff
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
   expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
   expect(screen.getByText("0 Ausgaben")).toBeVisible();
+});
+
+const sortData = [
+  {
+    ...base,
+    id: 1,
+    name: "Miete",
+    amount_cents: 90000,
+    paid_on: "2020-11-01",
+    category: categories[1],
+  },
+  {
+    ...base,
+    id: 2,
+    name: "Bus",
+    amount_cents: 300,
+    paid_on: "2020-12-05",
+    category: categories[2],
+  },
+  {
+    ...base,
+    id: 3,
+    name: "Zug",
+    amount_cents: 5000,
+    paid_on: "2020-12-03",
+    category: categories[2],
+  },
+  {
+    ...base,
+    id: 4,
+    name: "Brot",
+    amount_cents: 250,
+    paid_on: "2020-12-01",
+    category: categories[0],
+  },
+];
+
+const sortGroup = () => screen.getByRole("group", { name: "Sortierung" });
+const sortButton = (name: string) =>
+  within(sortGroup()).getByRole("button", { name });
+
+async function renderSortable() {
+  const fetchMock = stubFetch(
+    vi.fn().mockImplementation(() => Response.json(sortData)),
+  );
+  render(<App />);
+  await screen.findByRole("group", { name: "Sortierung" });
+  return fetchMock;
+}
+
+test("zeigt nach dem Laden „Neueste zuerst“ aktiv in dieser Reihenfolge", async () => {
+  await renderSortable();
+
+  expect(sortButton("Neueste zuerst")).toHaveAttribute("aria-pressed", "true");
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(tableNames()).toEqual(["Bus", "Zug", "Brot", "Miete"]);
+});
+
+test("schaltet die Sortierung in beide Richtungen ohne Request um", async () => {
+  const fetchMock = await renderSortable();
+  const callsBefore = fetchMock.mock.calls.length;
+
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+
+  expect(tableNames()).toEqual(["Miete", "Zug", "Bus", "Brot"]);
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(sortButton("Neueste zuerst")).toHaveAttribute("aria-pressed", "false");
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+  fireEvent.click(sortButton("Neueste zuerst"));
+
+  expect(tableNames()).toEqual(["Bus", "Zug", "Brot", "Miete"]);
+  expect(sortButton("Neueste zuerst")).toHaveAttribute("aria-pressed", "true");
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.length).toBe(callsBefore);
+});
+
+test("ordnet mit Kategoriefilter und Suche genau die sichtbaren Ausgaben", async () => {
+  await renderSortable();
+  await chooseFilter("Mobilität");
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+
+  expect(tableNames()).toEqual(["Zug", "Bus"]);
+
+  await chooseFilter("Alle Kategorien");
+  fireEvent.change(searchField(), { target: { value: "u" } });
+
+  expect(tableNames()).toEqual(["Zug", "Bus"]);
+
+  fireEvent.change(searchField(), { target: { value: "zug" } });
+
+  expect(tableNames()).toEqual(["Zug"]);
+});
+
+test("lässt Gesamtsumme und Anzahl beim Umschalten unverändert", async () => {
+  await renderSortable();
+  expect(screen.getByText("Gesamt: 955,50 €")).toBeVisible();
+  expect(screen.getByText("4 Ausgaben")).toBeVisible();
+
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+
+  expect(screen.getByText("Gesamt: 955,50 €")).toBeVisible();
+  expect(screen.getByText("4 Ausgaben")).toBeVisible();
+});
+
+test("zeigt die Gruppe „Sortierung“ weder beim Laden noch bei Ladefehler noch bei leerer Liste", async () => {
+  const pending = deferResponse();
+  stubFetch(vi.fn().mockReturnValue(pending.pending));
+  render(<App />);
+
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Ausgaben werden geladen",
+  );
+  expect(
+    screen.queryByRole("group", { name: "Sortierung" }),
+  ).not.toBeInTheDocument();
+  cleanup();
+
+  stubFetch(vi.fn().mockRejectedValue(new Error("offline")));
+  render(<App />);
+  await screen.findByText(/Ausgaben konnten nicht geladen werden/);
+  expect(
+    screen.queryByRole("group", { name: "Sortierung" }),
+  ).not.toBeInTheDocument();
+  cleanup();
+
+  stubFetch(vi.fn().mockResolvedValue(Response.json([])));
+  render(<App />);
+  await screen.findByText(/Noch keine Ausgaben/);
+  expect(
+    screen.queryByRole("group", { name: "Sortierung" }),
+  ).not.toBeInTheDocument();
+});
+
+test("lässt die Gruppe „Sortierung“ bei leerer Auswahl sichtbar und bedienbar", async () => {
+  await renderSortable();
+  fireEvent.change(searchField(), { target: { value: "gibtesnicht" } });
+
+  expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
+  expect(sortGroup()).toBeVisible();
+
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+
+  expect(sortButton("Höchster Betrag zuerst")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.change(searchField(), { target: { value: "" } });
+  expect(tableNames()).toEqual(["Miete", "Zug", "Bus", "Brot"]);
+});
+
+test("macht Gruppe und Buttons per Rolle und Name auffindbar und per Tastatur erreichbar", async () => {
+  await renderSortable();
+
+  const buttons = within(sortGroup()).getAllByRole("button");
+  expect(buttons.map((button) => button.textContent)).toEqual([
+    "Neueste zuerst",
+    "Höchster Betrag zuerst",
+  ]);
+  for (const button of buttons) {
+    expect(button).toHaveProperty("tagName", "BUTTON");
+    expect(button).toHaveProperty("type", "button");
+    expect(button).not.toHaveAttribute("tabindex", "-1");
+    button.focus();
+    expect(button).toHaveFocus();
+  }
 });

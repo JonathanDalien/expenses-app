@@ -18,6 +18,7 @@ import { formatAmount } from "./amount";
 import type { Expense } from "./api";
 import { CategoryFilter } from "./CategoryFilter";
 import { ALL_CATEGORIES, filterExpenses } from "./filterExpenses";
+import { sortExpenses, type ExpenseSortOrder } from "./sortExpenses";
 import type { ExpenseListState } from "./useExpenses";
 
 type Props = {
@@ -28,7 +29,14 @@ type Props = {
   onCategoryFilterChange?: (value: string) => void;
   searchQuery?: string;
   onSearchQueryChange?: (value: string) => void;
+  sortOrder?: ExpenseSortOrder;
+  onSortOrderChange?: (value: ExpenseSortOrder) => void;
 };
+
+const SORT_OPTIONS: { value: ExpenseSortOrder; label: string }[] = [
+  { value: "newest", label: "Neueste zuerst" },
+  { value: "highest", label: "Höchster Betrag zuerst" },
+];
 
 export function ExpenseList({
   list,
@@ -38,6 +46,8 @@ export function ExpenseList({
   onCategoryFilterChange,
   searchQuery = "",
   onSearchQueryChange,
+  sortOrder = "newest",
+  onSortOrderChange,
 }: Props) {
   if (list.status === "loading") {
     return (
@@ -75,7 +85,10 @@ export function ExpenseList({
     );
   }
 
-  const visible = filterExpenses(list.expenses, categoryFilter, searchQuery);
+  const visible = sortExpenses(
+    filterExpenses(list.expenses, categoryFilter, searchQuery),
+    sortOrder,
+  );
   const totalCents = visible.reduce(
     (sum, expense) => sum + BigInt(expense.amount_cents),
     0n,
@@ -101,6 +114,25 @@ export function ExpenseList({
             value={categoryFilter}
             onChange={onCategoryFilterChange}
           />
+        )}
+        {onSortOrderChange && (
+          <div role="group" aria-label="Sortierung" className="flex gap-2">
+            {SORT_OPTIONS.map((option) => (
+              <Button
+                key={option.value}
+                type="button"
+                aria-pressed={sortOrder === option.value}
+                className={
+                  sortOrder === option.value
+                    ? "h-8 px-3"
+                    : "h-8 bg-transparent px-3 text-foreground ring-1 ring-border hover:bg-muted"
+                }
+                onClick={() => onSortOrderChange(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
         )}
         <p className="text-lg font-semibold">{`Gesamt: ${formatAmount(totalCents)}`}</p>
         <p className="text-sm text-muted-foreground">
