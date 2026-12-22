@@ -6,3 +6,5 @@ export type { Expense } from "./api";
 export { CategoryFilter } from "./CategoryFilter";
 export { filterExpenses } from "./filterExpenses";
 export { filterCategories } from "./filterCategories";
+export { sortExpenses } from "./sortExpenses";
+export type { ExpenseSortOrder } from "./sortExpenses";

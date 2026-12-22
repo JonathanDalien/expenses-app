@@ -1,3 +1,4 @@
+import { compareNewestFirst } from "./sortExpenses";
 import { useEffect, useRef, useState } from "react";
 import {
   createExpense,
@@ -39,9 +40,7 @@ export function useExpenses() {
                     (expense) => !loadedIds.has(expense.id),
                   ),
                   ...remaining,
-                ].sort((first, second) =>
-                  second.paid_on.localeCompare(first.paid_on),
-                )
+                ].sort(compareNewestFirst)
               : remaining,
         }));
       })
