@@ -296,3 +296,52 @@ test("sortiert nach höchstem Betrag, kombiniert mit Kategoriefilter, behält di
   await expect(highest).toHaveAttribute("aria-pressed", "false");
   await expect(mine).toHaveText([d, a, b]);
 });
+
+test("zeigt den Durchschnitt je Ausgabe und passt ihn nach dem Kategoriefilter an", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString(36);
+  const filter = page.getByRole("combobox", { name: "Kategoriefilter" });
+  const table = page.getByRole("table", { name: "Ausgabenliste" });
+  const rowOf = (name: string) =>
+    table.getByRole("row").filter({ hasText: name });
+
+  await page.goto("/");
+
+  const create = async (
+    name: string,
+    amount: string,
+    category: "Wohnen" | "Sonstiges",
+  ) => {
+    await page.getByLabel("Bezeichnung").fill(name);
+    await page.getByLabel("Betrag (€)").fill(amount);
+    await page.getByLabel("Zahlungsdatum").fill("2020-12-01");
+    await chooseCategory(page, category);
+    await page.getByRole("button", { name: "Ausgabe anlegen" }).click();
+    await expect(rowOf(name)).toBeVisible();
+  };
+
+  await create(`Durchschnitt A ${suffix}`, "10,00", "Wohnen");
+  await create(`Durchschnitt B ${suffix}`, "6,24", "Wohnen");
+  await create(`Durchschnitt C ${suffix}`, "3,00", "Sonstiges");
+
+  await filter.click();
+  await page.getByRole("combobox", { name: "Kategorie suchen" }).fill("wohn");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Wohnen", exact: true })
+    .click();
+  await expect(
+    page.getByRole("row", { name: /Durchschnitt:\s*8,12\s*€/ }),
+  ).toBeVisible();
+
+  await filter.click();
+  await page.getByRole("combobox", { name: "Kategorie suchen" }).fill("sons");
+  await page
+    .getByRole("listbox")
+    .getByRole("option", { name: "Sonstiges", exact: true })
+    .click();
+  await expect(
+    page.getByRole("row", { name: /Durchschnitt:\s*3,00\s*€/ }),
+  ).toBeVisible();
+});
