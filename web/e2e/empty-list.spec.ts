@@ -196,7 +196,9 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
   await expect(rowOf(kino)).toBeVisible();
   await expect(rowOf(yoga)).toBeVisible();
   await expect(rowOf(arzt)).toHaveCount(0);
-  await expect(page.getByText(/Gesamt: 15,50\s*€/)).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Summe:\s*15,50\s*€/ }),
+  ).toBeVisible();
   await expect(page.getByText("2 Ausgaben", { exact: true })).toBeVisible();
 
   await rowOf(yoga)
@@ -208,7 +210,9 @@ test("filtert nach Kategorie, löscht gefiltert und setzt den Filter beim Neulad
   await expect(dialog).toBeHidden();
   await expect(rowOf(yoga)).toHaveCount(0);
   await expect(filter).toHaveText("Freizeit");
-  await expect(page.getByText(/Gesamt: 10,00\s*€/)).toBeVisible();
+  await expect(
+    page.getByRole("row", { name: /Summe:\s*10,00\s*€/ }),
+  ).toBeVisible();
   await expect(page.getByText("1 Ausgabe", { exact: true })).toBeVisible();
 
   await page.reload();

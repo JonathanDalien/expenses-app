@@ -74,14 +74,14 @@ test("zeigt eine verständliche leere Ausgabenliste", async () => {
   expect(screen.getByRole("status")).toHaveTextContent(
     "Ausgaben werden geladen",
   );
-  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).not.toBeInTheDocument();
   expect(
     await screen.findByText(
       "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
     ),
   ).toBeVisible();
   expect(screen.queryByRole("status")).not.toBeInTheDocument();
-  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).not.toBeInTheDocument();
   expect(screen.getByText("Expenses")).toBeVisible();
 });
 
@@ -98,7 +98,7 @@ test("verwechselt einen Ladefehler nicht mit einer leeren Liste", async () => {
       "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
     ),
   ).not.toBeInTheDocument();
-  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).not.toBeInTheDocument();
 });
 
 test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
@@ -120,13 +120,19 @@ test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
   );
   render(<App />);
 
-  expect(await screen.findByText("Gesamt: 12,34 €")).toBeVisible();
+  expect(
+    await screen.findByRole("row", { name: /Summe:\s*12,34\s*€/ }),
+  ).toBeVisible();
   await submitTicket();
-  expect(await screen.findByText("Gesamt: 15,34 €")).toBeVisible();
+  expect(
+    await screen.findByRole("row", { name: /Summe:\s*15,34\s*€/ }),
+  ).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
   fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
-  expect(await screen.findByText("Gesamt: 3,00 €")).toBeVisible();
+  expect(
+    await screen.findByRole("row", { name: /Summe:\s*3,00\s*€/ }),
+  ).toBeVisible();
 
   fireEvent.click(screen.getByRole("button", { name: "Ticket löschen" }));
   fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
@@ -135,7 +141,7 @@ test("führt die Gesamtsumme nach dem Anlegen und Löschen nach", async () => {
       "Noch keine Ausgaben. Erfasse deine erste Ausgabe im Formular.",
     ),
   ).toBeVisible();
-  expect(screen.queryByText(/Gesamt:/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).not.toBeInTheDocument();
 });
 
 test("zeigt eine erfolgreich angelegte Ausgabe nach einem anfänglichen Ladefehler", async () => {
@@ -219,7 +225,7 @@ test.each([
     expect(
       screen
         .getAllByRole("row")
-        .slice(1)
+        .slice(2)
         .map((row) => row.querySelector("td")?.textContent),
     ).toEqual(remove ? ["Kaffee"] : ["Kaffee", "Ticket"]);
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -348,7 +354,7 @@ test("erfasst 12,34 Euro als 1234 Cent und zeigt die Ausgabe an", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Ausgabe anlegen" }));
 
   expect(await screen.findByText("Bahnticket")).toBeVisible();
-  expect(screen.getAllByRole("row")[1]).toHaveTextContent(/12,34\s*€/);
+  expect(screen.getAllByRole("row")[2]).toHaveTextContent(/12,34\s*€/);
   expect(fetchMock).toHaveBeenCalledWith("/api/expenses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -568,7 +574,7 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
   expect(
     screen
       .getAllByRole("row")
-      .slice(1)
+      .slice(2)
       .map((row) => row.querySelector("td")?.textContent),
   ).toEqual(["Neu", "Alt"]);
 });
@@ -804,7 +810,7 @@ test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
   render(<App />);
 
   await screen.findByText("Brot");
-  const rows = screen.getAllByRole("row").slice(1);
+  const rows = screen.getAllByRole("row").slice(2);
   expect(rows[0]).toHaveTextContent("Lebensmittel");
   expect(rows[1]).toHaveTextContent("Ohne Kategorie");
 });
@@ -957,7 +963,7 @@ function renderWithExpenses(categoryResponse?: () => unknown) {
 function tableNames() {
   return screen
     .getAllByRole("row")
-    .slice(1)
+    .slice(2)
     .map((row) => row.querySelector("td")?.textContent);
 }
 
@@ -1014,7 +1020,7 @@ test("filtert nach gewählter Kategorie mit passender Summe und Anzahl", async (
   fireEvent.click(await filterOption("Mobilität"));
 
   expect(tableNames()).toEqual(["Bus", "Zug"]);
-  expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*8,00\s*€/ })).toBeVisible();
   expect(screen.getByText("2 Ausgaben")).toBeVisible();
 });
 
@@ -1024,7 +1030,7 @@ test("filtert bei Ohne Kategorie nur Ausgaben ohne Kategorie", async () => {
   await chooseFilter("Ohne Kategorie");
 
   expect(tableNames()).toEqual(["Alt"]);
-  expect(screen.getByText("Gesamt: 10,00 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*10,00\s*€/ })).toBeVisible();
   expect(screen.getByText("1 Ausgabe")).toBeVisible();
 });
 
@@ -1036,7 +1042,7 @@ test("zeigt bei Alle Kategorien wieder alle Ausgaben", async () => {
   await chooseFilter("Alle Kategorien");
 
   expect(tableNames()).toEqual(["Brot", "Bus", "Zug", "Alt"]);
-  expect(screen.getByText("Gesamt: 20,50 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*20,50\s*€/ })).toBeVisible();
   expect(screen.getByText("4 Ausgaben")).toBeVisible();
 });
 
@@ -1139,13 +1145,13 @@ test("zeigt bei Ausgaben ohne Treffer Kopfzeile, Hinweis und bedienbaren Filter"
   });
   await chooseFilter("Mobilität");
 
-  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
   expect(screen.getByText("0 Ausgaben")).toBeVisible();
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(screen.queryByText(/Noch keine Ausgaben/)).not.toBeInTheDocument();
   await chooseFilter("Lebensmittel");
-  expect(screen.getByText("Gesamt: 2,50 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*2,50\s*€/ })).toBeVisible();
   expect(screen.getByText("Brot")).toBeVisible();
 });
 
@@ -1155,12 +1161,12 @@ test("löscht im gefilterten Zustand, erhält den Filter und aktualisiert Summe 
     name: "Kategoriefilter",
   });
   await chooseFilter("Mobilität");
-  expect(screen.getByText("Gesamt: 8,00 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*8,00\s*€/ })).toBeVisible();
 
   await deleteExpense("Bus");
 
   expect(tableNames()).toEqual(["Zug"]);
-  expect(screen.getByText("Gesamt: 5,00 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*5,00\s*€/ })).toBeVisible();
   expect(screen.getByText("1 Ausgabe")).toBeVisible();
   expect(filter).toHaveTextContent("Mobilität");
   expect(fetchMock).toHaveBeenLastCalledWith("/api/expenses/2", {
@@ -1178,7 +1184,7 @@ test("behält Ohne Kategorie nach Löschen der letzten Altausgabe mit Leerzustan
   await deleteExpense("Alt");
 
   expect(filter).toHaveTextContent("Ohne Kategorie");
-  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
   expect(screen.getByText("0 Ausgaben")).toBeVisible();
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
 });
@@ -1240,7 +1246,7 @@ test("setzt den Filter nach erfolgreichem Speichern zurück und zeigt die neue A
     refresh.finish(Response.json([savedTicket, ...filterExpensesData]));
   });
   expect(tableNames()).toEqual(["Ticket", "Brot", "Bus", "Zug", "Alt"]);
-  expect(screen.getByText("Gesamt: 32,84 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*32,84\s*€/ })).toBeVisible();
   expect(screen.getByText("5 Ausgaben")).toBeVisible();
 });
 
@@ -1340,7 +1346,7 @@ test("setzt Suchfeld und Kategoriefilter nach erfolgreichem Speichern zurück un
     refresh.finish(Response.json([savedTicket, ...filterExpensesData]));
   });
   expect(tableNames()).toEqual(["Ticket", "Brot", "Bus", "Zug", "Alt"]);
-  expect(screen.getByText("Gesamt: 32,84 €")).toBeVisible();
+  expect(screen.getByRole("row", { name: /Summe:\s*32,84\s*€/ })).toBeVisible();
   expect(screen.getByText("5 Ausgaben")).toBeVisible();
 });
 
@@ -1379,7 +1385,7 @@ test("behält den Suchbegriff nach dem Löschen und zeigt nach dem letzten Treff
 
   expect(searchField()).toHaveValue("u");
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeVisible();
-  expect(screen.getByText("Gesamt: 0,00 €")).toBeVisible();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
   expect(screen.getByText("0 Ausgaben")).toBeVisible();
 });
 
@@ -1489,12 +1495,16 @@ test("ordnet mit Kategoriefilter und Suche genau die sichtbaren Ausgaben", async
 
 test("lässt Gesamtsumme und Anzahl beim Umschalten unverändert", async () => {
   await renderSortable();
-  expect(screen.getByText("Gesamt: 955,50 €")).toBeVisible();
+  expect(
+    screen.getByRole("row", { name: /Summe:\s*955,50\s*€/ }),
+  ).toBeVisible();
   expect(screen.getByText("4 Ausgaben")).toBeVisible();
 
   fireEvent.click(sortButton("Höchster Betrag zuerst"));
 
-  expect(screen.getByText("Gesamt: 955,50 €")).toBeVisible();
+  expect(
+    screen.getByRole("row", { name: /Summe:\s*955,50\s*€/ }),
+  ).toBeVisible();
   expect(screen.getByText("4 Ausgaben")).toBeVisible();
 });
 

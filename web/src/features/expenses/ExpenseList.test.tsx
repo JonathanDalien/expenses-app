@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { Expense } from "./api";
@@ -26,7 +32,7 @@ test("zeigt bei einer Ausgabe „1 Ausgabe“", () => {
   renderList({ status: "ready", expenses: [expense(1, 1250)] });
 
   expect(screen.getByText("1 Ausgabe")).toBeTruthy();
-  expect(screen.getByText("Gesamt: 12,50 €")).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Summe:\s*12,50\s*€/ })).toBeTruthy();
 });
 
 test("zeigt bei mehreren Ausgaben Anzahl und richtige Gesamtsumme", () => {
@@ -36,7 +42,7 @@ test("zeigt bei mehreren Ausgaben Anzahl und richtige Gesamtsumme", () => {
   });
 
   expect(screen.getByText("3 Ausgaben")).toBeTruthy();
-  expect(screen.getByText("Gesamt: 12,55 €")).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Summe:\s*12,55\s*€/ })).toBeTruthy();
 });
 
 test("zeigt bei leerer Liste nur die Leeranzeige ohne Anzahl", () => {
@@ -48,7 +54,7 @@ test("zeigt bei leerer Liste nur die Leeranzeige ohne Anzahl", () => {
     ),
   ).toBeTruthy();
   expect(screen.queryByText(/\d+ Ausgabe/)).toBeNull();
-  expect(screen.queryByText(/Gesamt:/)).toBeNull();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
 });
 
 function named(
@@ -121,15 +127,15 @@ test("Gesamtsumme und Anzahl folgen Suche und Kategoriefilter", () => {
     target: { value: "bäcker" },
   });
   expect(screen.getByText("2 Ausgaben")).toBeTruthy();
-  expect(screen.getByText("Gesamt: 5,70 €")).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Summe:\s*5,70\s*€/ })).toBeTruthy();
 
   fireEvent.click(screen.getByRole("combobox", { name: "Kategoriefilter" }));
   fireEvent.click(screen.getByRole("option", { name: "Lebensmittel" }));
   expect(screen.getByText("1 Ausgabe")).toBeTruthy();
-  expect(screen.getByText("Gesamt: 2,20 €")).toBeTruthy();
+  expect(screen.getByRole("row", { name: /Summe:\s*2,20\s*€/ })).toBeTruthy();
 });
 
-test("ohne Treffer erscheinen Hinweis, Nullsumme und keine Tabelle", () => {
+test("ohne Treffer erscheinen Hinweis und Anzahl, aber keine Summenzeile und keine Tabelle", () => {
   renderSearch();
 
   fireEvent.change(screen.getByRole("searchbox"), {
@@ -137,7 +143,7 @@ test("ohne Treffer erscheinen Hinweis, Nullsumme und keine Tabelle", () => {
   });
 
   expect(screen.getByText("Keine Ausgaben in dieser Auswahl.")).toBeTruthy();
-  expect(screen.getByText("Gesamt: 0,00 €")).toBeTruthy();
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
   expect(screen.getByText("0 Ausgaben")).toBeTruthy();
   expect(screen.queryByRole("table")).toBeNull();
 });
@@ -174,4 +180,38 @@ test("Lade-, Fehler- und Leerzustand zeigen kein Suchfeld", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
     unmount();
   }
+});
+
+test("die Summenzeile steht im Tabellenkopf nach den Überschriften, Summe in „Bezeichnung“, Betrag in „Betrag“", () => {
+  renderList({
+    status: "ready",
+    expenses: [expense(1, 1000), expense(2, 250), expense(3, 5)],
+  });
+
+  const table = screen.getByRole("table", { name: "Ausgabenliste" });
+  const [head, sum, first] = within(table).getAllByRole("row");
+  expect(head.parentElement?.tagName).toBe("THEAD");
+  expect(sum.parentElement?.tagName).toBe("THEAD");
+  expect(first.parentElement?.tagName).toBe("TBODY");
+  const cells = within(sum).getAllByRole("cell");
+  expect(cells[0].textContent).toBe("Summe:");
+  expect(cells[1].textContent).toMatch(/^12,55\s*€$/);
+  expect(cells.slice(2).map((cell) => cell.textContent)).toEqual(["", "", ""]);
+});
+
+test("beim Laden und bei Ladefehler gibt es keine Summenzeile", () => {
+  const { unmount } = render(
+    <ExpenseList list={{ status: "loading" }} onSelectForDeletion={vi.fn()} />,
+  );
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
+  unmount();
+  renderList({ status: "error" });
+  expect(screen.queryByRole("row", { name: /Summe:/ })).toBeNull();
+});
+
+test("„Gesamt:“ erscheint nicht mehr, die Anzahl bleibt im Kartenkopf", () => {
+  renderList({ status: "ready", expenses: [expense(1, 1250)] });
+
+  expect(screen.queryByText(/Gesamt:/)).toBeNull();
+  expect(screen.getByText("1 Ausgabe")).toBeTruthy();
 });
