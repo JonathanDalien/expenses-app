@@ -225,7 +225,7 @@ test.each([
     expect(
       screen
         .getAllByRole("row")
-        .slice(2)
+        .slice(3)
         .map((row) => row.querySelector("td")?.textContent),
     ).toEqual(remove ? ["Kaffee"] : ["Kaffee", "Ticket"]);
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -574,7 +574,7 @@ test("sortiert eine nachgetragene Ausgabe sofort nach Zahlungsdatum ein", async 
   expect(
     screen
       .getAllByRole("row")
-      .slice(2)
+      .slice(3)
       .map((row) => row.querySelector("td")?.textContent),
   ).toEqual(["Neu", "Alt"]);
 });
@@ -810,7 +810,7 @@ test("zeigt die Kategorie je Ausgabe oder Ohne Kategorie", async () => {
   render(<App />);
 
   await screen.findByText("Brot");
-  const rows = screen.getAllByRole("row").slice(2);
+  const rows = screen.getAllByRole("row").slice(3);
   expect(rows[0]).toHaveTextContent("Lebensmittel");
   expect(rows[1]).toHaveTextContent("Ohne Kategorie");
 });
@@ -963,7 +963,7 @@ function renderWithExpenses(categoryResponse?: () => unknown) {
 function tableNames() {
   return screen
     .getAllByRole("row")
-    .slice(2)
+    .slice(3)
     .map((row) => row.querySelector("td")?.textContent);
 }
 
@@ -1711,4 +1711,86 @@ test("hält die Sortierung flüchtig und schreibt sie nicht in URL oder Storage"
   setItem.mockRestore();
   pushState.mockRestore();
   replaceState.mockRestore();
+});
+
+const averageRow = (value: RegExp) =>
+  screen.getByRole("row", {
+    name: new RegExp(`Durchschnitt:\\s*${value.source}`),
+  });
+
+test("passt den Durchschnitt bei Kategoriefilter und Suche an Summe und Anzahl an", async () => {
+  renderWithExpenses();
+  await screen.findByRole("combobox", { name: "Kategoriefilter" });
+  expect(averageRow(/5,13\s*€/)).toBeVisible();
+
+  await chooseFilter("Mobilität");
+  expect(screen.getByRole("row", { name: /Summe:\s*8,00\s*€/ })).toBeVisible();
+  expect(averageRow(/4,00\s*€/)).toBeVisible();
+
+  fireEvent.change(searchField(), { target: { value: "zug" } });
+  expect(averageRow(/5,00\s*€/)).toBeVisible();
+
+  fireEvent.change(searchField(), { target: { value: "" } });
+  await chooseFilter("Alle Kategorien");
+  fireEvent.change(searchField(), { target: { value: "br" } });
+  expect(averageRow(/2,50\s*€/)).toBeVisible();
+
+  fireEvent.change(searchField(), { target: { value: "gibtsnicht" } });
+  expect(screen.queryByRole("row", { name: /Durchschnitt:/ })).toBeNull();
+});
+
+test("zeigt nach Anlegen und Löschen den neuen Durchschnitt", async () => {
+  const ticket = {
+    id: 1,
+    name: "Bahnticket",
+    amount_cents: 1234,
+    paid_on: "2020-12-01",
+  };
+  const coffee = { ...ticket, id: 2, name: "Ticket", amount_cents: 300 };
+  stubFetch(
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json([ticket]))
+      .mockResolvedValueOnce(Response.json(coffee, { status: 201 }))
+      .mockResolvedValueOnce(Response.json([coffee, ticket]))
+      .mockResolvedValueOnce(new Response(null, { status: 204 })),
+  );
+  render(<App />);
+
+  expect(
+    await screen.findByRole("row", { name: /Durchschnitt:\s*12,34\s*€/ }),
+  ).toBeVisible();
+  await submitTicket();
+  expect(
+    await screen.findByRole("row", { name: /Durchschnitt:\s*7,67\s*€/ }),
+  ).toBeVisible();
+
+  fireEvent.click(screen.getByRole("button", { name: "Bahnticket löschen" }));
+  fireEvent.click(screen.getByRole("button", { name: "Endgültig löschen" }));
+  expect(
+    await screen.findByRole("row", { name: /Durchschnitt:\s*3,00\s*€/ }),
+  ).toBeVisible();
+});
+
+test("ändert den Durchschnitt nicht durch die Sortierung", async () => {
+  await renderSortable();
+  const before = averageRow(/238,88\s*€/).textContent;
+
+  fireEvent.click(sortButton("Höchster Betrag zuerst"));
+
+  expect(averageRow(/238,88\s*€/).textContent).toBe(before);
+});
+
+test("zeigt im Ladezustand und beim Ladefehler keine Durchschnittszeile", async () => {
+  const { pending } = deferResponse();
+  stubFetch(() => pending);
+  const { unmount } = render(<App />);
+  expect(screen.getByRole("status")).toBeVisible();
+  expect(screen.queryByRole("row", { name: /Durchschnitt:/ })).toBeNull();
+  unmount();
+
+  stubFetch(vi.fn().mockRejectedValue(new Error("offline")));
+  render(<App />);
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByRole("row", { name: /Durchschnitt:/ })).toBeNull();
 });

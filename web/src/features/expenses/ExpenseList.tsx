@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "../../shared/ui/table";
 import type { CategoriesState } from "../categories";
-import { formatAmount } from "./amount";
+import { averageCents, formatAmount } from "./amount";
 import type { Expense } from "./api";
 import { CategoryFilter } from "./CategoryFilter";
 import { ALL_CATEGORIES, filterExpenses } from "./filterExpenses";
@@ -159,6 +159,15 @@ export function ExpenseList({
                 <TableCell className="font-semibold">Summe:</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">
                   {formatAmount(totalCents)}
+                </TableCell>
+                <TableCell />
+                <TableCell />
+                <TableCell />
+              </TableRow>
+              <TableRow className="border-b-4 border-foreground/30 bg-muted text-base font-semibold text-foreground hover:bg-muted">
+                <TableCell className="font-semibold">Durchschnitt:</TableCell>
+                <TableCell className="text-right font-semibold tabular-nums">
+                  {formatAmount(averageCents(totalCents, visible.length))}
                 </TableCell>
                 <TableCell />
                 <TableCell />

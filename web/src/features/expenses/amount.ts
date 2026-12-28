@@ -12,6 +12,11 @@ export function parseAmount(amount: string): number {
   return Number(cents);
 }
 
+export function averageCents(totalCents: bigint, count: number): bigint {
+  const n = BigInt(count);
+  return (2n * totalCents + n) / (2n * n);
+}
+
 export function formatAmount(amountCents: number | bigint): string {
   const cents = BigInt(amountCents);
   const euros = (cents / 100n).toLocaleString("de-DE");
